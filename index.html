@@ -175,6 +175,10 @@ body.hud-no-equip #equip{display:none!important}
 "use strict";
 const $=id=>document.getElementById(id), cv=$("world"), c=cv.getContext("2d",{alpha:false}), miniCtx=$("mini").getContext("2d");
 const S=4480,TAU=Math.PI*2,GRID=576,R=Array.from({length:8},(_,i)=>224+GRID*i),river=[2155,2325],bridges=[0,2,4,7],lane=28;
+/* РАЗВОДНОЙ МОСТ (колонка DBI) — ночью разводится: полосы становятся водой, машины тонут */
+const DBI=4,DBX=R[4],riverMid=(river[0]+river[1])/2;let clockMin=1320;
+function bridgeOpen(){let hh=clockMin/60;return hh>=22||hh<6}
+function shorePoint(x,y){let y2=y<riverMid?river[0]-36:river[1]+36;for(let k of[0,28,-28,56,-56,88,-88,130,-130,180,-180,240,-240]){let cx=cl(x+k,60,S-60);if(!isWater(cx,y2,12)&&!solid(cx,y2))return pos(cx,y2)}return pos(x,y2)}
 const MINT="#71efc5",GOLD="#ffd47b",RED="#ff7790",BLUE="#93cbff",VIOLET="#c2a0ff";
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t,rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)],D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),cash=n=>"$"+Math.round(n).toLocaleString("en-US"),meters=n=>Math.round(n*.5)+" м",secs=n=>Math.floor(Math.max(0,Math.ceil(n))/60)+":"+String(Math.max(0,Math.ceil(n))%60).padStart(2,"0"),pos=(x,y)=>({x,y});
 function line(ctx,x,y,x2,y2,col,w){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.stroke()}
@@ -186,8 +190,8 @@ function proj(x,y,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=cl(((x-a.x)*dx+(y-a.y)*dy)/
 const firms=["СИНТЕЗ","КАРМИН","РЕЛЕ"],hoods=["ПОРТОВЫЙ НЕОН","БАГРОВЫЙ КВАРТАЛ","СОЛНЕЧНЫЕ САДЫ"];
 const hood=p=>cl(Math.floor(p.x/(S/3)),0,2);
 function districtName(p){if(p.x>3780&&p.y>3780)return"ВОЕННАЯ БАЗА";if(p.x<1280&&p.y<760)return"КВАРТАЛ ЗАГОВОРА";if(p.x>3040&&p.y>2500&&p.y<3540)return"ТЕРРИТОРИЯ ВУДУ";return hoods[hood(p)]}
-const cfg={sedan:["Седан",45,23,345,165,"#a1bec6"],sport:["Спорткар",44,24,455,135,"#e78299"],hatch:["Хэтчбек",37,22,310,125,"#95b78a"],coupe:["Купе",45,23,392,145,"#b997bb"],taxi:["Такси",48,25,350,190,"#edc45e"],suv:["Внедорожник",51,28,325,240,"#8ca8ab"],pickup:["Пикап",53,26,305,245,"#ad8974"],van:["Фургон",53,27,290,230,"#b7c3ad"],bus:["Автобус",76,31,245,340,"#8bb8ac"],truck:["Грузовик",67,32,255,350,"#b4aa93"],limo:["Лимузин",66,25,325,245,"#647985"],ambulance:["Скорая помощь",57,28,370,245,"#e8e8d6"],police:["Патруль",48,25,395,230,"#cddce1"],swat:["Фургон СПЕЦНАЗА",60,31,385,460,"#26384a"],tank:["Танк «Бастион»",67,44,205,820,"#919f72"]};
-const smallCars=new Set(["sedan","sport","hatch","coupe","taxi","police"]);
+const cfg={sedan:["Седан",45,23,345,165,"#a1bec6"],sport:["Спорткар",44,24,455,135,"#e78299"],hatch:["Хэтчбек",37,22,310,125,"#95b78a"],coupe:["Купе",45,23,392,145,"#b997bb"],taxi:["Такси",48,25,350,190,"#edc45e"],suv:["Внедорожник",51,28,325,240,"#8ca8ab"],pickup:["Пикап",53,26,305,245,"#ad8974"],van:["Фургон",53,27,290,230,"#b7c3ad"],bus:["Автобус",76,31,245,340,"#8bb8ac"],truck:["Грузовик",67,32,255,350,"#b4aa93"],limo:["Лимузин",66,25,325,245,"#647985"],ambulance:["Скорая помощь",57,28,370,245,"#e8e8d6"],police:["Патруль",48,25,395,230,"#cddce1"],swat:["Фургон СПЕЦНАЗА",60,31,385,460,"#26384a"],tank:["Танк «Бастион»",67,44,205,820,"#919f72"],moto:["Мотоцикл",34,12,470,95,"#c9c2ae"]};
+const smallCars=new Set(["sedan","sport","hatch","coupe","taxi","police","moto"]);
 const trafficTypes=["sedan","sedan","hatch","coupe","suv","sport","pickup","van","bus","truck","taxi","limo"];
 const guns=[
 {name:"КУЛАКИ",mag:0,cd:.39,dmg:24,speed:0,life:0,price:0,ammoPrice:0,color:"#e5e8cf",pellets:1,spread:0},
@@ -209,26 +213,40 @@ for(let n of nodes){if(n.i<7)addRoad(n,nodes[n.id+1],roadW(n.j));if(n.j<7&&(n.j!
 function nearRoad(p){let best=null,m=1e18;for(let e of roads){let q=proj(p.x,p.y,e.a,e.b),v=(q.x-p.x)**2+(q.y-p.y)**2;if(v<m){m=v;best={...q,e}}}return best}
 function roadside(p,side=1,curb=false){let q=nearRoad(p),w=curb?q.e.w/2+12:lane;return pos(q.x-q.e.dy*w*side,q.y+q.e.dx*w*side)}
 function path(a,b,lanes=true){try{const s=nearRoad(a),e=nearRoad(b);if(!s||!e)return[pos(b.x,b.y)];let out;if(s.e===e.e)out=[s,e];else{const ds=Array(64).fill(Infinity),pr=Array(64).fill(-1),seen=Array(64).fill(false);for(let n of[s.e.a,s.e.b])ds[n.id]=D(n,s);for(let k=0;k<64;k++){let idx=-1,min=Infinity;for(let j=0;j<64;j++)if(!seen[j]&&ds[j]<min){idx=j;min=ds[j]}if(idx<0)break;seen[idx]=true;for(let t of nodes[idx].links)if(min+GRID<ds[t.id]){ds[t.id]=min+GRID;pr[t.id]=idx}}let last=ds[e.e.a.id]+D(e,e.e.a)<ds[e.e.b.id]+D(e,e.e.b)?e.e.a.id:e.e.b.id,arr=[];let guard=0;while(last>=0&&guard++<80){arr.unshift(nodes[last]);last=pr[last]}out=[s,...arr,e]}out=out.filter((p,i)=>!i||D(out[i-1],p)>1);if(out.length<2)return[pos(b.x,b.y)];if(!lanes)return out.map(p=>pos(p.x,p.y));let normals=[];for(let i=1;i<out.length;i++){let p=out[i-1],q=out[i],d=D(p,q)||1;normals.push(pos((p.y-q.y)/d,(q.x-p.x)/d))}return out.map((p,i)=>{let A=normals[i-1]||normals[0],B=normals[i]||A,den=1+A.x*B.x+A.y*B.y;return pos(p.x+(den>.2?(A.x+B.x)/den:B.x)*lane,p.y+(den>.2?(A.y+B.y)/den:B.y)*lane)})}catch(e){return[pos(b.x,b.y)]}}
-const icon={home:"⌂",garage:"G",clinic:"+",shop:"W",phone:"☎",temple:"◇",taxi:"T",base:"★",secret:"△",voodoo:"V",park:"♧",frenzy:"!"};
-const pcolors={home:MINT,garage:GOLD,clinic:"#8df2c8",shop:BLUE,phone:GOLD,temple:VIOLET,taxi:GOLD,base:"#cbd99e",secret:"#90baff",voodoo:"#cb9eff",park:MINT,frenzy:VIOLET};
+const icon={home:"⌂",garage:"G",clinic:"+",shop:"W",phone:"☎",temple:"◇",taxi:"T",base:"★",secret:"△",voodoo:"V",park:"♧",frenzy:"!",estate:"$",market:"M"};
+const pcolors={home:MINT,garage:GOLD,clinic:"#8df2c8",shop:BLUE,phone:GOLD,temple:VIOLET,taxi:GOLD,base:"#cbd99e",secret:"#90baff",voodoo:"#cb9eff",park:MINT,frenzy:VIOLET,estate:GOLD,market:"#ffb46d"};
 function overlap(a,b,pad=0){return a.x<b.x+b.w+pad&&a.x+a.w>b.x-pad&&a.y<b.y+b.h+pad&&a.y+a.h>b.y-pad}
-function addPlace(kind,name,x,row,side=1,more={}){let y=R[row]+side*(roadW(row)/2+13),p={kind,name,x,y,side,color:pcolors[kind],...more};places.push(p);if(kind==="clinic")clinics.push(p);if(kind==="phone"||kind==="frenzy")phones.push(p);if(["home","garage","clinic","shop","temple","secret","voodoo"].includes(kind)){let w=kind==="clinic"?200:kind==="home"?165:150,h=82;let b={x:x-w/2,y:side===1?y+30:y-30-h,w,h,special:kind,sign:({home:"ДОМ / СОХРАНЕНИЕ",garage:"ГАРАЖ · РЕМОНТ",clinic:"ПОЛИКЛИНИКА",shop:"АРСЕНАЛ",temple:"ХРАМ",secret:"АРХИВ 13",voodoo:"ВУДУ-КЛАН"})[kind],color:p.color,roof:({clinic:"#afc6bb",home:"#a97e6b",garage:"#8399a4",shop:"#778b98",temple:"#a196aa",secret:"#768caa",voodoo:"#967e9f"})[kind]};blocks.push(b);p.building=b;lots.push({x:b.x-14,y:Math.min(b.y,y-22)-8,w:b.w+28,h:b.h+72})}return p}
+function addPlace(kind,name,x,row,side=1,more={}){let y=R[row]+side*(roadW(row)/2+13),p={kind,name,x,y,side,color:pcolors[kind],...more};places.push(p);if(kind==="clinic")clinics.push(p);if(kind==="phone"||kind==="frenzy")phones.push(p);if(["home","garage","clinic","shop","temple","secret","voodoo","estate"].includes(kind)){let w=kind==="clinic"?200:kind==="home"||kind==="estate"?165:150,h=82;let b={x:x-w/2,y:side===1?y+30:y-30-h,w,h,special:kind,sign:({home:"ДОМ / СОХРАНЕНИЕ",garage:"ГАРАЖ · РЕМОНТ",clinic:"ПОЛИКЛИНИКА",shop:"АРСЕНАЛ",temple:"ХРАМ",secret:"АРХИВ 13",voodoo:"ВУДУ-КЛАН",estate:"НЕДВИЖИМОСТЬ"})[kind],color:p.color,roof:({clinic:"#afc6bb",home:"#a97e6b",garage:"#8399a4",shop:"#778b98",temple:"#a196aa",secret:"#768caa",voodoo:"#967e9f",estate:"#b39a72"})[kind]};blocks.push(b);p.building=b;lots.push({x:b.x-14,y:Math.min(b.y,y-22)-8,w:b.w+28,h:b.h+72})}return p}
 const home=addPlace("home","Дом с гаражом",1090,1),paintShop=addPlace("garage","Гараж «Спектр»",530,1,-1);
 addPlace("clinic","Поликлиника № 1",1660,1);addPlace("clinic","Южная поликлиника",3350,5,-1);addPlace("garage","Гараж «Южный»",3330,6);addPlace("garage","Гараж «Реле»",2230,3,-1);
 addPlace("shop","Оружейная у порта",1080,0);addPlace("shop","Оружейная центра",2210,2);addPlace("shop","Оружейная «Реле»",3940,5);addPlace("temple","Храм на набережной",1625,3,-1);addPlace("taxi","Диспетчерская такси",1010,2,-1);
 const secret=addPlace("secret","Верующие в тайные заговоры · Архив 13",496,0),voodoo=addPlace("voodoo","Вуду-клан",3410,4);
+/* НЕДВИЖИМОСТЬ: покупается, приносит доход и даёт практическую пользу */
+addPlace("estate","Квартира на Приморской",1850,2,-1,{estate:"flat"});
+addPlace("estate","Лавка у разводного моста",2600,3,1,{estate:"stall"});
+addPlace("estate","Ломбард «Ротор» на рынке",2845,4,1,{estate:"pawn"});
+addPlace("estate","Мотель «Фараон»",3050,5,-1,{estate:"motel"});
+addPlace("market","Ночной рынок «Базар»",2660,4,1);
+const ESTATES={
+ flat:{name:"Квартира на Приморской",price:45000,rate:170,cap:8,perk:"sleep",desc:"Сейф-хаус в тихом квартале: сон до утра (+здоровье, розыск остывает, автосейв) и доход $170 за игровой час."},
+ stall:{name:"Лавка у разводного моста",price:75000,rate:300,cap:7,perk:"shop",desc:"Торговая точка на переправе: доход $300 за игровой час и скидка 25% во всех оружейных города."},
+ pawn:{name:"Ломбард «Ротор» на рынке",price:120000,rate:520,cap:6,perk:"bribe",desc:"Самый доходный актив: $520 за игровой час. Здесь же замяют дело: −1★ розыска за $9,000."},
+ motel:{name:"Мотель «Фараон»",price:150000,rate:720,cap:6,perk:"rest",desc:"Флибустьерский мотель: $720 за игровой час. Раз в 4 минуты — бесплатная комната: +45 HP и +55 брони."}};
+let estates={};
+function estDefaults(){estates={};for(let k in ESTATES)estates[k]={own:false,bank:0,motelCd:0}}
+function shopPrice(n){return Math.round(n*(estates.stall&&estates.stall.own?.75:1))}
 for(let i=0;i<3;i++)for(let t=0;t<4;t++){let x=[550,2240,3920][i],j=[1,2,5,6][t];addPlace(t===3?"frenzy":"phone",t===3?"Испытание Frenzy":firms[i]+" · контракт "+(t+1),x+(t%2?90:65),j,t%2?-1:1,{firm:i,tier:t,color:[GOLD,MINT,RED,VIOLET][t]})}
 const base={x:3970,y:3915,kind:"base",name:"Военная база «Рубеж»",color:pcolors.base};places.push(base);const baseLot={x:3790,y:3790,w:357,h:350};lots.push(baseLot);
 blocks.push({x:3815,y:4023,w:114,h:82,special:"base",sign:"АНГАР 04",color:"#b5c394",roof:"#94a083"},{x:3982,y:4023,w:143,h:82,special:"base",sign:"СКЛАД",color:"#b5c394",roof:"#94a083"});
 for(const r of[{x:3790,y:3790,w:110,h:6},{x:4040,y:3790,w:107,h:6},{x:3790,y:3790,w:6,h:350},{x:4141,y:3790,w:6,h:350},{x:3790,y:4134,w:357,h:6}]){fixedRects.push(r);blocks.push({...r,fence:true,roof:"#a9b3a0"})}
 function inBase(o){return o.x>baseLot.x&&o.x<baseLot.x+baseLot.w&&o.y>baseLot.y&&o.y<baseLot.y+baseLot.h}
-function isWater(x,y,r=0){return y>river[0]-r&&y<river[1]+r&&!bridges.some(i=>Math.abs(x-R[i])<roadW(i)/2+8-r)}
+function isWater(x,y,r=0){if(y<=river[0]-r||y>=river[1]+r)return false;if(bridgeOpen()&&Math.abs(x-DBX)<roadW(DBI)/2+8-r)return true;return !bridges.some(i=>Math.abs(x-R[i])<roadW(i)/2+8-r)}
 function bush(x,y,r){bushes.push({x,y,r,burn:0,ash:0,t:Math.random()*10})}
 for(let j=0;j<7;j++)for(let i=0;i<7;i++){let x=R[i]+103,y=R[j]+103,park=(i+3*j)%9===2,house=(i+j)%3!==0;if(park&&j!==3&&!(i===6&&j===6))parks.push({x,y,w:370,h:370});for(let k=0;k<4;k++){let bx=x+(k%2)*190+Math.random()*16,by=y+Math.floor(k/2)*187+Math.random()*14,w=(house?96:132)+Math.random()*28,h=(house?85:116)+Math.random()*24;const b={x:bx,y:by,w,h,house,roof:house?pick(["#9e7568","#7b9392","#9c896f","#718b99"]):pick(["#859594","#929895","#788991"])};if(lots.some(l=>overlap(l,b,15))||blocks.some(l=>overlap(l,b,10))||(by<river[1]+10&&by+h>river[0]-10))continue;if(!park)blocks.push(b);else for(let u=0;u<5;u++)bush(bx+Math.random()*w,by+Math.random()*h,10+Math.random()*9)}}
 for(const e of roads)for(let t=115;t<490;t+=110)for(let side of[-1,1]){let x=e.a.x+e.dx*t-e.dy*(e.w/2+26)*side,y=e.a.y+e.dy*t+e.dx*(e.w/2+26)*side;if(!isWater(x,y)&&!places.some(p=>D(p,{x,y})<110)&&!blocks.some(b=>overlap({x:x-12,y:y-12,w:24,h:24},b)))bush(x,y,8+Math.random()*6)}
 function solid(x,y){for(let b of blocks)if(x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h)return true;return false}
 function freeLine(a,b){let n=Math.ceil(D(a,b)/28);for(let i=1;i<n;i++)if(solid(mix(a.x,b.x,i/n),mix(a.y,b.y,i/n)))return false;return true}
-function move(o,dx,dy,r){let ox=o.x,oy=o.y;o.x=cl(o.x+dx,r+5,S-r-5);o.y=cl(o.y+dy,r+5,S-r-5);let hit=false;if(isWater(o.x,o.y,r)){if(!isWater(ox,o.y,r))o.x=ox;else if(!isWater(o.x,oy,r))o.y=oy;else{o.x=ox;o.y=oy}hit=true}for(let b of blocks){if(Math.abs(o.x-(b.x+b.w/2))>b.w/2+r+4||Math.abs(o.y-(b.y+b.h/2))>b.h/2+r+4)continue;let nx=cl(o.x,b.x,b.x+b.w),ny=cl(o.y,b.y,b.y+b.h),vx=o.x-nx,vy=o.y-ny,d=Math.hypot(vx,vy);if(d>=r)continue;hit=true;if(d>.001){o.x+=vx*(r-d)/d;o.y+=vy*(r-d)/d}else{let s=[o.x-b.x,b.x+b.w-o.x,o.y-b.y,b.y+b.h-o.y],v=Math.min(...s);if(v===s[0])o.x=b.x-r;else if(v===s[1])o.x=b.x+b.w+r;else if(v===s[2])o.y=b.y-r;else o.y=b.y+b.h+r}}return hit}
+function move(o,dx,dy,r,aw=false){let ox=o.x,oy=o.y;o.x=cl(o.x+dx,r+5,S-r-5);o.y=cl(o.y+dy,r+5,S-r-5);let hit=false;if(isWater(o.x,o.y,r)){if(aw)hit=true;else{if(!isWater(ox,o.y,r))o.x=ox;else if(!isWater(o.x,oy,r))o.y=oy;else{o.x=ox;o.y=oy}hit=true}}for(let b of blocks){if(Math.abs(o.x-(b.x+b.w/2))>b.w/2+r+4||Math.abs(o.y-(b.y+b.h/2))>b.h/2+r+4)continue;let nx=cl(o.x,b.x,b.x+b.w),ny=cl(o.y,b.y,b.y+b.h),vx=o.x-nx,vy=o.y-ny,d=Math.hypot(vx,vy);if(d>=r)continue;hit=true;if(d>.001){o.x+=vx*(r-d)/d;o.y+=vy*(r-d)/d}else{let s=[o.x-b.x,b.x+b.w-o.x,o.y-b.y,b.y+b.h-o.y],v=Math.min(...s);if(v===s[0])o.x=b.x-r;else if(v===s[1])o.x=b.x+b.w+r;else if(v===s[2])o.y=b.y-r;else o.y=b.y+b.h+r}}return hit}
 function streetPoint(origin=null,min=260,max=1400,curb=false){let best=null;for(let t=0;t<150;t++){let e=pick(roads),k=rand(.18,.82),q=pos(mix(e.a.x,e.b.x,k),mix(e.a.y,e.b.y,k)),side=pick([-1,1]),off=curb?e.w/2+12:lane;q.x-=e.dy*off*side;q.y+=e.dx*off*side;if(isWater(q.x,q.y,12)||solid(q.x,q.y)||inBase(q))continue;best=q;if(!origin||(D(q,origin)>min&&D(q,origin)<max))return q}return best||pos(home.x,home.y)}
 const mapImg=document.createElement("canvas");mapImg.width=mapImg.height=896;{let q=mapImg.getContext("2d");q.scale(.2,.2);for(let i=0;i<3;i++)rect(q,i*S/3,0,S/3,S,["#2b4546","#463f4b","#3b4b40"][i]);rect(q,100,110,1140,560,"#3d5367");rect(q,3050,2490,1260,1020,"#534457");rect(q,0,river[0],S,170,"#245c77");for(let e of roads)line(q,e.a.x,e.a.y,e.b.x,e.b.y,"#667b84",e.w);for(let b of blocks)if(!b.fence)rect(q,b.x,b.y,b.w,b.h,b.special?"#a6b5ab":"#71827e");q.strokeStyle="#ff8599";q.lineWidth=16;q.strokeRect(baseLot.x,baseLot.y,baseLot.w,baseLot.h)}
 
@@ -289,12 +307,12 @@ function stepSoundtrack(){if(!soundOn||!audio||audio.state!=="running"||radio>=T
 const KEY="neon-city-night-shift-v4";
 function readSave(){try{let d=JSON.parse(localStorage.getItem(KEY)||"null");return d&&d.ver===4&&Array.isArray(d.inv)?d:null}catch(e){return null}}
 function saveInfo(){let d=readSave();if(!d)return"Сохранения нет";let dt=d.savedAt?new Date(d.savedAt).toLocaleString("ru-RU"):"—";return `Сохранение: ${dt} · ${cash(d.stats?.money||0)} · жизней ${d.stats?.lives??3} · Архив ${d.stats?.gangRep?.secret||0} REP · Вуду ${d.stats?.gangRep?.voodoo||0} REP`}
-let state="intro",W=1,H=1,dpr=1,zoom=1,time=0,sim=0,clockMin=1320,cam=pos(1080,840),shake=0,flash=0,uid=0;
+let state="intro",W=1,H=1,dpr=1,zoom=1,time=0,sim=0,cam=pos(1080,840),shake=0,flash=0,uid=0,lastBridgeOpen=false;
 let p,vehicles=[],people=[],shots=[],fx=[],zones=[],items=[],notes=[],skids=[],jobs=null,shift=null,taxi=null,contract=null,event=null,way=null,nav=[],navTime=0,pinned=null,mapProj=null,garageCar=null,garageTarget=null,stats={},heat=0,lastCrime=-999,copTimer=0,swatTimer=0,eventIn=24,rehab=null,round=1,baseWarnCd=0,allyHelpCd=0,lastNoShootMsg=-9,alertT=0,repMsgCd={secret:0,voodoo:0},lastFrameTime=performance.now(),rafId=0,loopRunning=false;
 const keys=new Set(),joy={x:0,y:0},mouse={x:0,y:0,aim:false};let firing=false,stickId=null;
 function clearKeys(){keys.clear();firing=false;joy.x=joy.y=0;stickId=null;let k=$("knob");if(k)k.style.transform=""}
 function serializeCar(v){return v?{type:v.type,hp:v.hp,maxHp:v.maxHp,color:v.color,tune:v.tune||0,armorUp:v.armorUp||0}:null}
-function saveGame(silent=false,reason=""){if(!p||!stats)return false;try{let old=readSave();let stored=garageCar?serializeCar(garageCar):(old?.stored||null);if(p.car&&D(p,home)<180)stored=serializeCar(p.car);let d={ver:4,savedAt:Date.now(),reason,clockMin,stats:JSON.parse(JSON.stringify(stats)),hp:cl(p.hp,1,100),armor:cl(p.armor,0,100),inv:JSON.parse(JSON.stringify(p.inv)),gun:p.gun,stored};localStorage.setItem(KEY,JSON.stringify(d));if(!silent){notify("✓ Игра сохранена. Точка восстановления обновлена.",MINT);chime()}else if(reason)notify("✓ Автосохранение: "+reason,MINT);return true}catch(e){notify("Ошибка сохранения: "+e.message,RED);return false}}
+function saveGame(silent=false,reason=""){if(!p||!stats)return false;try{let old=readSave();let stored=garageCar?serializeCar(garageCar):(old?.stored||null);if(p.car&&D(p,home)<180)stored=serializeCar(p.car);let d={ver:4,savedAt:Date.now(),reason,clockMin,stats:JSON.parse(JSON.stringify(stats)),hp:cl(p.hp,1,100),armor:cl(p.armor,0,100),inv:JSON.parse(JSON.stringify(p.inv)),gun:p.gun,stored,estates:JSON.parse(JSON.stringify(estates))};localStorage.setItem(KEY,JSON.stringify(d));if(!silent){notify("✓ Игра сохранена. Точка восстановления обновлена.",MINT);chime()}else if(reason)notify("✓ Автосохранение: "+reason,MINT);return true}catch(e){notify("Ошибка сохранения: "+e.message,RED);return false}}
 function checkpoint(reason){if(state==="play"&&p&&p.hp>0)saveGame(true,reason)}
 function loadGame(fromRecovery=false){let d=readSave();if(!d){notify("Сохранения нет. Начните новую игру или сохранитесь дома / в меню паузы (F5).",RED);if(state!=="play")showRecovery();return false}try{clearKeys();reset(d);resume();notify((fromRecovery?"⟲ Сброс к сохранению выполнен. ":"✓ Игра загружена. ")+saveInfo(),MINT);showAlert("⟲ ЗАГРУЖЕНО СОХРАНЕНИЕ",MINT);startLoop();return true}catch(e){console.error(e);try{reset(null);resume()}catch(_){}return false}}
 function emergencyReset(){ // на случай зависания: полный перезапуск мира из сохранения
@@ -319,15 +337,17 @@ function earn(n,s,mul=false){let v=Math.round(n*(mul?stats.mult:1));stats.money+
 function spend(n){if(stats.money<n){notify("Не хватает "+cash(n-stats.money)+".",RED);beep(220,.1,"square",.04);return false}stats.money-=n;return true}
 const guardPosts=[pos(3895,3835),pos(4045,3835),pos(3865,3955),pos(4075,3955),pos(3970,3995)];
 function restockBase(){let g=people.filter(e=>e.role==="soldier"&&!e.dead);for(let pt of guardPosts)if(!g.some(x=>D(x,pt)<80)){let s=ped(pt.x,pt.y,"soldier");s.homePos=pos(pt.x,pt.y)}if(!vehicles.some(v=>v.type==="tank"&&!v.dead))car("tank",base.x,base.y,-Math.PI/2)}
-function spawnGangPatrols(){for(let kind of["secret","voodoo"]){let hq=kind==="secret"?secret:voodoo,cnt=people.filter(e=>e.role==="fighter"&&e.crew===kind&&!e.dead&&!e.ally).length;for(let i=cnt;i<7;i++){let q=streetPoint(hq,80,650,true),e=ped(q.x,q.y,"fighter",kind);e.homePos=pos(hq.x,hq.y)}}}
+function spawnGangPatrols(){for(let kind of["secret","voodoo"]){let hq=kind==="secret"?secret:voodoo,cnt=people.filter(e=>e.role==="fighter"&&e.crew===kind&&!e.dead&&!e.ally).length;for(let i=cnt;i<7;i++){let q=streetPoint(hq,80,650,true),e=ped(q.x,q.y,"fighter",kind);e.homePos=pos(hq.x,hq.y)}
+  if(!vehicles.some(v=>v.ai==="biker"&&v.rider&&v.rider.crew===kind&&!v.dead)){let q2=streetPoint(hq,120,520,true);moto(q2.x,q2.y,0,"biker","fighter",kind)}}}
 function reset(d=null){
- time=0;sim=0;clockMin=d?.clockMin??1320;round=1;vehicles=[];people=[];shots=[];fx=[];zones=[];skids=[];items=[];notes=[];jobs=shift=taxi=contract=event=way=pinned=garageCar=garageTarget=null;nav=[];eventIn=22;heat=0;lastCrime=-999;copTimer=0;swatTimer=0;navTime=0;shake=flash=0;rehab=null;allyHelpCd=0;repMsgCd={secret:0,voodoo:0};beatStep=0;musicAt=0;
+ time=0;sim=0;clockMin=d?.clockMin??1320;round=1;vehicles=[];people=[];shots=[];fx=[];zones=[];skids=[];items=[];notes=[];jobs=shift=taxi=contract=event=way=pinned=garageCar=garageTarget=null;nav=[];eventIn=22;heat=0;lastCrime=-999;copTimer=0;swatTimer=0;navTime=0;shake=flash=0;rehab=null;allyHelpCd=0;repMsgCd={secret:0,voodoo:0};beatStep=0;musicAt=0;estDefaults();if(d?.estates)for(let k in estates)if(d.estates[k])Object.assign(estates[k],d.estates[k]);lastBridgeOpen=bridgeOpen();
  for(let b of bushes)b.burn=b.ash=0;
  stats={money:8500,lives:3,mult:1,income:0,rep:[0,0,0],gangRep:{secret:0,voodoo:0},gangDone:{secret:0,voodoo:0},trips:0,rescues:0,contracts:0,fights:0,swatKills:0,...(d?.stats||{})};
  if(!stats.gangRep)stats.gangRep={secret:0,voodoo:0};if(!stats.gangDone)stats.gangDone={secret:0,voodoo:0};round=1+Math.floor((stats.income||0)/1000000);
  p={x:home.x,y:home.y+4,id:++uid,angle:-Math.PI/2,hp:d?.hp??100,armor:d?.armor??50,inv:d?.inv??guns.map((w,i)=>i===0?[0,0]:i===1?[12,72]:null),gun:d?.gun??1,car:null,passenger:false,speed:0,reload:0,cd:0,safe:3,buffs:{damage:0,fast:0,cloak:0,god:0},walk:0,bust:0,color:"#e8e7d8",role:"player"};
  if(!p.inv[0])p.inv[0]=[0,0];if(!p.inv[p.gun])p.gun=p.inv[1]?1:0;cam=pos(p.x,p.y);
  for(let i=0;i<40;i++){let t=streetPoint();if(D(t,p)>220)car(pick(trafficTypes),t.x,t.y,0,"traffic")}
+ for(let i=0;i<8;i++){let t=streetPoint();if(D(t,p)>240){let v=moto(t.x,t.y,0,"traffic");if(Math.random()<.3){v.racer=true;v.max=525;v.rider.helm="#e05263"}}}
  for(let i=0;i<72;i++){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}
  for(let h of clinics)for(let i=-1;i<=1;i++){let a=car("ambulance",h.x+i*72,h.y-12*h.side,h.side===1?0:Math.PI);a.fleet=h}
  restockBase();spawnGangPatrols();
@@ -337,6 +357,7 @@ function reset(d=null){
  items.push({x:home.x-28,y:home.y-24,type:"ammo",wait:0});renderNotes();
 }
 function car(type,x,y,a=0,ai=null){let[name,L,B,max,maxHp,color]=cfg[type];let v={type,x,y,a,name,L,B,max,maxHp,color,hp:maxHp,ai,id:++uid,vx:0,vy:0,s:0,r:type==="tank"?26:Math.max(15,L*.35),dead:0,cd:0,gunCd:0,gunAng:a,route:[],timer:rand(0,.5),arrived:false,wait:0,goal:null,driver:!!ai,deployed:false,deployCd:0,deployT:0,tune:0,armorUp:0};vehicles.push(v);if(["sedan","hatch","coupe","pickup","van","suv"].includes(type))v.color=pick(paints);if(ai==="traffic"){let q=nearRoad(v);if(q){v.x=q.x;v.y=q.y}setRoute(v,streetPoint(v,500,2200))}if(ai==="law")setRoute(v,p||v);return v}
+function moto(x,y,a,ai,role,crew){let v=car("moto",x,y,a,ai);v.rider={role:role||"civil",crew:crew||""};return v}
 function setRoute(v,to){v.route=path(v,to);while(v.route.length>1&&D(v,v.route[0])<45)v.route.shift();v.arrived=false;v.goal=pos(to.x,to.y)}
 function driveTraffic(v){if(!v||v.dead)return;v.ai="traffic";v.driver=true;v.deployed=false;setRoute(v,streetPoint(v,600,2400))}
 function ped(x,y,role="civil",crew=""){let hp=role==="swat"?175:role==="soldier"?125:role==="cop"?100:role==="fighter"?92:48;let e={x,y,a:rand(0,TAU),role,crew,id:++uid,hp,maxHp:hp,r:8,dead:0,burn:0,cd:rand(.4,1.6),walk:rand(0,10),panic:0,goal:null,color:role==="swat"?"#31465e":role==="soldier"?"#7c8f5e":role==="cop"?BLUE:crew==="secret"?"#8eb8fe":crew==="voodoo"?"#ce9af4":pick(["#b6939d","#a4b3bf","#d4bd8a","#9dbb9e","#c7a18d"]),nav:[],timer:0,homePos:pos(x,y),ally:false,helpT:0,angered:false,incident:false,retreat:false};people.push(e);walkGoal(e);return e}
@@ -355,7 +376,9 @@ function cycleGun(){if(p.passenger||p.car){notify("Оружие в машине 
 function leaveCar(forced=false){let v=p.car;if(!v)return;let found=false;for(let off of[Math.PI/2,-Math.PI/2,Math.PI,0]){let a=v.a+off,q=pos(v.x+Math.cos(a)*(v.r+28),v.y+Math.sin(a)*(v.r+28));if(!solid(q.x,q.y)&&!isWater(q.x,q.y,10)){p.x=q.x;p.y=q.y;found=true;break}}if(!found){p.x=v.x;p.y=v.y}move(p,0,0,10);if(!p.passenger){v.ai=null;v.driver=false} p.car=null;p.passenger=false;if(forced)p.safe=Math.max(p.safe,1.5)}
 function enterCar(){if(p.car){if(p.passenger){cancelTaxi(true);return}leaveCar();return}let v=nearest(vehicles,p,x=>!x.dead);if(!v||D(v,p)>86){notify("Подойдите ближе к машине.");return}
  if(taxi?.v===v){if(v.arrived||Math.abs(v.s)<38){taxi.phase="ride";p.car=v;p.passenger=true;v.ai="ride";setRoute(v,taxi.drop);navTime=0;notify("Адрес принят. Стрельба из машины недоступна. E — выйти раньше.",GOLD)}else notify("Дождитесь остановки такси.");return}
- if(v.driver&&v.ai){let e=ped(v.x-Math.sin(v.a)*38,v.y+Math.cos(v.a)*38);move(e,0,0,8);e.panic=4;e.fear=pos(v.x,v.y);crime(v.type==="police"||v.type==="swat"?55:23)}
+ if(v.driver&&v.ai){let e;if(v.type==="moto"&&v.rider){e=ped(v.x-Math.sin(v.a)*30,v.y+Math.cos(v.a)*30,v.rider.role,v.rider.crew||"");v.rider=null}else e=ped(v.x-Math.sin(v.a)*38,v.y+Math.cos(v.a)*38);
+  move(e,0,0,8);e.panic=4;e.fear=pos(v.x,v.y);crime(v.type==="police"||v.type==="swat"||e.role==="cop"?55:23);
+  if(Math.abs(v.s)>55){v.s*=.3;v.vx*=.3;v.vy*=.3;notify("Вы выбросили водителя на ходу и тормозите.",RED)}}
  v.ai=null;v.driver=true;v.deployed=false;p.car=v;p.x=v.x;p.y=v.y;p.angle=v.a;p.passenger=false;if(v===garageCar)garageCar=null;
  if(v.type==="ambulance")notify("Скорая на связи. T — смена фельдшера. Сирена 🚨 работает на вызове.",MINT);if(v.type==="taxi")notify("T — получать заказы такси.",GOLD);if(v.type==="swat")notify("Вы угнали фургон СПЕЦНАЗА! Розыск вырос.",RED),crime(70);
  if(v.type==="tank"){maxWanted("ТРЕВОГА! Угон танка — 6★! Пушка: ОГОНЬ/ЛКМ (перезарядка ~3с). Пули броню не берут — только взрывы.");for(let e of people)if(e.role==="soldier")e.angered=true}
@@ -372,8 +395,10 @@ function fireCannon(v,tx,ty,byPlayer){if(v.gunCd>0||v.dead)return false;v.gunCd=
  return true}
 function burst(x,y,r,power,owner,immune=null){pulse(x,y,"#ffdd91",r);particle(x,y,"#ff9c60",26,170,.65,7);particle(x,y,"#ffe7aa",11,220,.4,4);particle(x,y,"#637074",12,65,1.2,9,1);ignite(x,y,r*.65);let d=D(p,{x,y});if(d<850){shake=Math.max(shake,10*(1-d/850));playExplosion(d)}if(!p.car&&d<r)damagePlayer((1-d/r)*power);for(let v of[...vehicles]){if(v.dead||v===immune)continue;let dd=D(v,{x,y});if(dd<r)hitCar(v,(1-dd/r)*power,owner,immune)}for(let e of[...people])if(!e.dead){let dd=D(e,{x,y});if(dd<r)hitPed(e,(1-dd/r)*power,owner)}}
 function hitCar(v,n,owner=null,immune=null,src=null){if(!v||v.dead)return;
+ if(owner===p&&v.type==="moto"&&v.rider&&!v.dead)v.riderAngered=true;
  if(v.type==="tank"&&src==="shot"){n*=.05;if(owner===p&&time-(v._armMsg||-9)>4){v._armMsg=time;notify("🛡 Броня «Бастиона»: пули почти не берут. Танку вредят только взрывы и таран.",BLUE)}particle(v.x+rand(-14,14),v.y+rand(-14,14),"#d8e0d2",2,42,.25,3)}
- v.hp-=n;if(v===p.car&&n>8){shake=Math.max(shake,2);if(jobs?.phase==="drop")jobs.comfort=cl(jobs.comfort-n*.7,0,100)}if(v.hp<=0){let occupied=v.driver;v.hp=0;v.dead=16;v.ai=null;v.driver=false;v.s=v.vx=v.vy=0;if(v===garageCar)garageCar=null;if(p.car===v){leaveCar(true);damagePlayer(34);p.safe=1.6}if(owner===p){if(occupied)crime(v.type==="police"||v.type==="swat"?38:12);stats.money+=80;if(contract?.type==="frenzy")contract.kills++;if(v.type==="swat"){stats.swatKills=(stats.swatKills||0)+1;notify("Фургон спецназа уничтожен!",GOLD)}}burst(v.x,v.y,118,v.type==="tank"?160:125,owner,immune||v)}}
+ v.hp-=n;if(v===p.car&&n>8){shake=Math.max(shake,2);if(jobs?.phase==="drop")jobs.comfort=cl(jobs.comfort-n*.7,0,100)}if(v.hp<=0){let occupied=v.driver;v.hp=0;v.dead=16;v.ai=null;v.driver=false;v.s=v.vx=v.vy=0;if(v===garageCar)garageCar=null;
+  if(v.type==="moto"&&v.rider){let e=ped(v.x+rand(-16,16),v.y+rand(-16,16),v.rider.role,v.rider.crew||"");if(v.rider.role==="civil"){e.panic=3.5;e.fear=pos(v.x,v.y)}else e.angered=true;v.rider=null}if(p.car===v){leaveCar(true);damagePlayer(34);p.safe=1.6}if(owner===p){if(occupied)crime(v.type==="police"||v.type==="swat"?38:12);stats.money+=80;if(contract?.type==="frenzy")contract.kills++;if(v.type==="swat"){stats.swatKills=(stats.swatKills||0)+1;notify("Фургон спецназа уничтожен!",GOLD)}}burst(v.x,v.y,118,v.type==="tank"?160:125,owner,immune||v)}}
 function hitPed(e,n,owner=null,fire=false){if(!e||e.dead)return;let wasAlive=e.hp>0;e.hp-=n;
  if(owner===p){e.panic=Math.max(e.panic,3);e.fear=pos(p.x,p.y);
    if((e.crew==="secret"||e.crew==="voodoo")&&e.role==="fighter"&&!e._repHitCd){e._repHitCd=2.5;changeGangRep(e.crew,-3,"атака на члена группировки")}
@@ -389,6 +414,10 @@ function hitPed(e,n,owner=null,fire=false){if(!e||e.dead)return;let wasAlive=e.h
 }
 function isHostileToPlayer(o){if(!o||o===p)return false;if(o.ally)return false;if(o.role==="swat")return wanted()>0||o.angered;if(o.role==="cop")return unwantedCheck(o);if(o.role==="soldier")return o.angered||inBase(p)||wanted()>=6;if(o.role==="fighter"){if(o.crew&&isAllyGang(o.crew)&&!o.angered)return false;return o.angered||contract?.target===o||contract?.targets?.includes(o)||contract?.guards?.includes(o)||(o.crew&&isHostileGang(o.crew))}return false}
 function unwantedCheck(o){return wanted()>0}
+function sinkVehicle(v){if(v.dead)return;v.dead=18;v.sunk=true;v.ai=null;v.driver=false;v.s=v.vx=v.vy=0;if(v===garageCar)garageCar=null;
+ if(v.type==="moto"&&v.rider){let sp=shorePoint(v.x,v.y),e=ped(sp.x,sp.y,v.rider.role,v.rider.crew||"");if(v.rider.role!=="civil")e.angered=true;else{e.panic=3.5;e.fear=pos(v.x,v.y)}v.rider=null}
+ splash(v.x,v.y,v.r*2.6);noiseHit(.5,.32,360,"lowpass")}
+function splash(x,y,r){pulse(x,y,"#cfe9ee",r);for(let i=0;i<16;i++)particle(x+rand(-r/2,r/2),y+rand(-r/3,r/3),pick(["#bfe3ea","#9fd2dc","#e8f4f6"]),5,rand(60,150),.55,5,1)}
 function canShotHit(owner,target){if(!target||target===owner||target.dead)return false;if(target===p)return isHostileToPlayer(owner);if(target.L){ // vehicle
    if(owner.L)return owner!==target&&owner.ai==="law"&&owner.type==="tank";if(owner===p)return target!==p.car;if(owner.ally)return["police","swat","tank"].includes(target.type);if(owner.role==="cop"||owner.role==="swat"||owner.role==="soldier")return target===p.car;if(owner.role==="fighter")return target===p.car||target.type==="police"||target.type==="swat";return false}
  // ped
@@ -423,16 +452,31 @@ function playerStep(dt){p.safe=Math.max(0,p.safe-dt);p.cd-=dt;baseWarnCd=Math.ma
  if(inBase(p)){maxWanted("ПРОНИКНОВЕНИЕ НА ВОЕННУЮ БАЗУ! 6★");for(let e of people)if(e.role==="soldier")e.angered=true}
 }
 function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd||0)-dt);v.gunCd=Math.max(0,(v.gunCd||0)-dt);if(v.dead){v.dead=Math.max(.001,v.dead-dt);return}let old=pos(v.x,v.y);
+ /* ВОДА: техника может залететь в реку — теряет ход, тонет; игрок телепортируется на берег */
+ if(isWater(v.x,v.y,-8)){
+  if(!v.wet){v.wet=.001;splash(v.x,v.y,Math.max(60,v.r*2.4));noiseHit(.4,.3,420,"lowpass");if(D(v,p)<900)shake=Math.max(shake,7)}
+  else{v.wet+=dt;v.s*=Math.exp(-2.6*dt);v.vx*=Math.exp(-2.2*dt);v.vy*=Math.exp(-2.2*dt);v.hp-=dt*26;if(sim%4===0)particle(v.x+rand(-18,18),v.y+rand(-12,12),"#bfe3ea",4,60,.5,6,1)}
+  if(v===p.car){if(p.passenger)cancelTaxi(true);else leaveCar(true);let sp=shorePoint(v.x,v.y);damagePlayer(9);p.x=sp.x;p.y=sp.y;move(p,0,0,10);p.safe=2.6;cam=pos(p.x,p.y);way=null;notify("🌊 Вы выбрались на берег — машина идёт ко дну!",BLUE)}
+  if(v.wet>2.4)sinkVehicle(v)
+ }
  // SWAT parked deploying
  if(v.ai==="swatPark"){v.s=mix(v.s,0,dt*5);v.vx=v.vy=0;v.deployT-=dt;let troops=people.filter(e=>e.role==="swat"&&e.fromVan===v.id&&!e.dead);if(v.deployT<=0||D(v,p)>620||(troops.length===0&&v.deployT<10)){v.ai="law";v.deployed=false;v.deployCd=16;v.timer=0}return}
  if((v===p.car&&!p.passenger)||!v.ai){let driver=v===p.car&&!p.passenger,a=driver?axis():pos(0,0),gas=-a.y,brake=driver&&keys.has("Space"),oldSpeed=Math.abs(v.s),maxV=v.max+(v.tune||0)*28;
    v.a+=a.x*(v.type==="tank"?1.6:2.45)*cl(oldSpeed/72,v.type==="tank"?.55:.07,1.15)*dt*(v.s<-6?-1:1);
    let co=Math.cos(v.a),si=Math.sin(v.a),f=v.vx*co+v.vy*si,l=-v.vx*si+v.vy*co;f+=gas*(v.type==="tank"?330:maxV*1.65)*dt;f*=Math.exp(-dt*(brake?5:Math.abs(gas)<.06?1.5:.3));f=cl(f,-maxV*.43,maxV);l*=Math.exp(-dt*(brake?1.4:8));if(brake)l+=a.x*oldSpeed*dt*.55;v.vx=f*co-l*si;v.vy=f*si+l*co;v.s=f;
-   let hit=move(v,v.vx*dt,v.vy*dt,v.r);if(hit){if(oldSpeed>85&&!v.cd){hitCar(v,oldSpeed*(v.type==="tank"?.02:.09));v.cd=.6;particle(v.x+co*v.r,v.y+si*v.r,GOLD,6,80,.3,3);noiseHit(.08,.08,400,"lowpass")}v.vx*=.3;v.vy*=.3;v.s*=.3}
+   let hit=move(v,v.vx*dt,v.vy*dt,v.r,true);if(hit){if(oldSpeed>85&&!v.cd){hitCar(v,oldSpeed*(v.type==="tank"?.02:.09));v.cd=.6;particle(v.x+co*v.r,v.y+si*v.r,GOLD,6,80,.3,3);noiseHit(.08,.08,400,"lowpass")}v.vx*=.3;v.vy*=.3;v.s*=.3}
    if(brake&&oldSpeed>80&&sim%4===0)skids.push({x:old.x,y:old.y,a:v.a,t:15});
    if(v.type==="tank")v.gunAng+=cl(diff(p.angle,v.gunAng),-4*dt,4*dt);
  }else{
    let law=v.ai==="law",escort=v.ai==="escort";v.timer-=dt;
+   /* БАЙКЕРЫ: гоняются и спешились при близости; объезд разведённого моста; мото-полицейский спешивается */
+   if(v.ai==="biker"){let hostile=wanted()>=2||v.riderAngered;
+     if(hostile&&D(v,p)<950){if(v.timer<=0){setRoute(v,p);v.timer=.85}
+       if(D(v,p)<165&&!p.car){let e=ped(v.x+16,v.y+14,"fighter",v.rider.crew||"");e.angered=true;v.ai="traffic";v.rider=null;notify("🏍 Байкер спешился — драка!",VIOLET)}
+       else if(D(v,p)<165&&p.car&&Math.abs(v.s)>90&&!v.cd){hitCar(p.car,16,v);v.cd=.8}}
+     else if(!v.route.length||v.arrived)setRoute(v,streetPoint(v,600,2400))}
+   else if(v.type==="moto"&&law&&!v.deployed&&v.deployCd<=0&&D(v,p)<135&&!p.car&&p.speed<70){v.deployed=true;v.deployCd=20;let e=ped(v.x+16,v.y+14,"cop");e.fromVan=v.id;v.ai="traffic";v.rider=null;setRoute(v,streetPoint(v,420,1200))}
+   else if(bridgeOpen()&&Math.abs(v.x-DBX)<320&&Math.abs(v.y-riverMid)<430&&v.ai!=="call"&&v.ai!=="ride"){if(!v.dbAvoid){v.dbAvoid=1;setRoute(v,streetPoint(v,430,1300))}}else v.dbAvoid=0;
    if(law||escort){if(law&&!wanted()){driveTraffic(v);return}if(v.timer<=0){if(D(v,p)<300&&freeLine(v,p)&&!isWater((v.x+p.x)/2,(v.y+p.y)/2))v.route=[pos(p.x,p.y)];else setRoute(v,p);v.timer=.9;v.arrived=false}
      // === СПЕЦНАЗ: фургон высаживает бойцов ===
      if(v.type==="swat"&&law&&!v.deployed&&v.deployCd<=0&&D(v,p)<235&&wanted()>=4){v.deployed=true;v.ai="swatPark";v.deployT=18;let n=wanted()>=6?4:3;for(let i=0;i<n;i++){let e=ped(v.x+Math.cos(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),v.y+Math.sin(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),"swat");e.fromVan=v.id;e.angered=true}showAlert("🚨 СПЕЦНАЗ ВЫСАДИЛСЯ ИЗ ФУРГОНА!",RED);notify("🚨 SWAT: бойцы спецназа вышли из фургона и ведут огонь пешком (из обычных машин стрелять нельзя — только пушка танка).",RED);tone(720,.12,"square",.06);tone(960,.12,"square",.06,0,null,.13);return}
@@ -442,9 +486,10 @@ function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd|
    if(v.ai==="traffic"&&(!v.route.length||v.arrived))setRoute(v,streetPoint(v,600,2400));
    while(v.route.length&&D(v,v.route[0])<16)v.route.shift();if(!v.route.length)v.arrived=true;
    let to=v.route[0],des=!to?0:law?(v.type==="swat"?305:280):v.ai==="ride"?285:v.ai==="call"?235:v.ai==="respond"?250:escort?(D(v,p)<145?0:240):Math.min(175,v.max*.6);
+   if(v.type==="moto"&&v.ai!=="law")des=Math.max(des,v.ai==="biker"&&wanted()>=2?310:v.racer?290:235);
    if(to){let a=ang(v,to),err=diff(a,v.a),d=D(v,to);if(Math.abs(err)>.65)des=Math.min(des,105);if(v.route.length===1&&v.ai!=="traffic")des=Math.min(des,Math.max(26,d*2.3));
      if(!law)for(let o of vehicles){if(o===v||o.dead||D(v,o)>86)continue;let dx=o.x-v.x,dy=o.y-v.y,front=dx*Math.cos(a)+dy*Math.sin(a),side=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a));if(front>8&&side<21&&front<78)des=Math.min(des,Math.max(0,(front-o.r-v.r-6)*2.2))}
-     v.s=mix(v.s,des,Math.min(1,dt*3));v.a+=cl(err,-3.2*dt,3.2*dt);let step=Math.min(d,Math.max(0,v.s)*dt);v.vx=Math.cos(a)*v.s;v.vy=Math.sin(a)*v.s;move(v,Math.cos(a)*step,Math.sin(a)*step,v.r)
+     v.s=mix(v.s,des,Math.min(1,dt*3));v.a+=cl(err,-3.2*dt,3.2*dt);let step=Math.min(d,Math.max(0,v.s)*dt);v.vx=Math.cos(a)*v.s;v.vy=Math.sin(a)*v.s;move(v,Math.cos(a)*step,Math.sin(a)*step,v.r,true)
    }else v.s=v.vx=v.vy=0;
  }
  if(v.hp<v.maxHp*.35&&sim%12===0)particle(v.x+Math.cos(v.a)*15,v.y+Math.sin(v.a)*15,"#798482",1,15,.9,7,1);
@@ -452,7 +497,7 @@ function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd|
 }
 function collisions(){let v=p.car;if(v&&!p.passenger&&!v.dead){for(let o of vehicles){if(o===v||o.dead)continue;let d=D(v,o),r=v.r+o.r;if(d>=r)continue;
    if(v.type==="tank"&&smallCars.has(o.type)&&Math.abs(v.s)>36){hitCar(o,9999,p,v);hitCar(v,v.maxHp*.024);notify("Танк смял машину · броня −2.4%",GOLD);if(v.dead)break;continue}
-   let nx=(v.x-o.x)/(d||1),ny=(v.y-o.y)/(d||1);move(o,-nx*(r-d)*.55,-ny*(r-d)*.55,o.r);move(v,nx*(r-d)*.45,ny*(r-d)*.45,v.r);let sp=Math.hypot(v.vx-o.vx,v.vy-o.vy);
+   let nx=(v.x-o.x)/(d||1),ny=(v.y-o.y)/(d||1);move(o,-nx*(r-d)*.55,-ny*(r-d)*.55,o.r,true);move(v,nx*(r-d)*.45,ny*(r-d)*.45,v.r,true);let sp=Math.hypot(v.vx-o.vx,v.vy-o.vy);
    if(!v.cd&&sp>58){hitCar(o,sp*(v.type==="tank"?.3:.15),p);hitCar(v,sp*(v.type==="tank"?.025:.09));v.cd=.5;o.cd=.4;v.vx*=.65;v.vy*=.65;particle(v.x-nx*v.r,v.y-ny*v.r,GOLD,7,75,.3,3);noiseHit(.09,.1,500,"lowpass")}}
   for(let e of people)if(!e.dead&&D(v,e)<v.r+8&&Math.abs(v.s)>68&&e.impact!==v.id+Math.floor(time)){e.impact=v.id+Math.floor(time);hitPed(e,Math.abs(v.s)*.55,p);if(!e.dead){let a=ang(v,e);move(e,Math.cos(a)*30,Math.sin(a)*30,8)}}
  }else if(!p.car&&p.safe<=0){let o=nearest(vehicles,p,x=>!x.dead&&Math.abs(x.s)>105&&D(x,p)<x.r+7);if(o){damagePlayer(Math.abs(o.s)*.09);p.safe=.9;move(p,-Math.sin(o.a)*30,Math.cos(o.a)*30,10)}}
@@ -591,7 +636,7 @@ function lawStep(dt){let l=wanted(),see=false,closest=1e9,arrest=false;
    let cops=people.filter(e=>(e.role==="cop")&&!e.incident&&!e.dead&&!e.retreat);for(let e of cops)if(D(p,e)>1700)e.retreat=true;
    if(cops.length<l*2+1){let q=streetPoint(p,420,780,true);ped(q.x,q.y,"cop")}
    let cars=vehicles.filter(v=>v.ai==="law"&&v.type==="police"&&!v.dead);
-   if(cars.length<Math.min(4,1+Math.floor(l/2))){let q=streetPoint(p,480,850);car("police",q.x,q.y,0,"law")}
+   if(cars.length<Math.min(4,1+Math.floor(l/2))){let q=streetPoint(p,480,850);if(l>=3&&Math.random()<.3)moto(q.x,q.y,0,"law","cop");else car("police",q.x,q.y,0,"law")}
    if(l===6&&!vehicles.some(v=>v.ai==="law"&&v.type==="tank"&&!v.dead)){let q=streetPoint(p,650,1000);car("tank",q.x,q.y,0,"law");showAlert("⚠ ВОЕННЫЕ: ТАНК НА ПЕРЕХВАТ — СТРЕЛЯЕТ ПУШКОЙ! Держитесь за укрытиями",RED)}
  }
  // === 4★+: СПЕЦНАЗ НА ФУРГОНАХ ===
@@ -609,7 +654,9 @@ function downPlayer(arrest){if(state!=="play")return;rehab=nearestClinic(p);if(s
 function goal(){if(jobs)return jobs.phase==="pickup"?jobs.point:jobs.drop;if(taxi)return taxi.phase==="ride"?taxi.drop:taxi.v;if(contract){let m=contract;if(m.type==="delivery"||m.type==="gang_fetch")return m.phase?m.drop:m.point;if(m.type==="escort"||(((m.type==="steal"||m.type==="gang_steal")&&m.phase)))return m.drop;if(m.targets?.length)return m.targets.find(t=>!t.dead)||null;return m.target||null}return way}
 function goalCol(){return contract?.gang?GANG_INFO[contract.gang].color:jobs?.med?MINT:(way&&!jobs&&!taxi&&!contract)?BLUE:GOLD}
 function navStep(dt){navTime-=dt;let to=goal();if(!to){nav=[];return}if(navTime<=0){navTime=.95;nav=[pos(p.x,p.y),...path(p,to),pos(to.x,to.y)]}if(to===way&&D(p,way)<55){notify("Вы у цели: "+(way.name||"метка"),BLUE);way=null;nav=[]}}
-function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;alertT-=dt;if(alertT<=0)$("alertBanner").hidden=true;
+function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;
+ for(let k in estates){let e=estates[k],st=ESTATES[k];if(e.own){e.bank=Math.min(e.bank+st.rate/60*1.4*dt,st.rate*st.cap);if(e.motelCd>0)e.motelCd=Math.max(0,e.motelCd-dt)}}
+ let _bo=bridgeOpen();if(_bo!==lastBridgeOpen){lastBridgeOpen=_bo;if(_bo){showAlert("🌉 РАЗВОДНОЙ МОСТ РАЗВЕДЁН · ПРОЕЗД ЗАКРЫТ",RED);notify("Мост развели — идут баржи. Объезжайте по соседним мостам. Разогнавшийся автомобиль может улететь в реку!",RED)}else{showAlert("🌉 МОСТ СВЕДЁН · ПРОЕЗД ОТКРЫТ",MINT);notify("Разводной мост сведён: проезд открыт.",MINT)}}alertT-=dt;if(alertT<=0)$("alertBanner").hidden=true;
  playerStep(dt);for(let v of vehicles)drive(v,dt);collisions();if(p.car){p.x=p.car.x;p.y=p.car.y}if(state!=="play")return;
  for(let e of people)pedStep(e,dt);updateShots(dt);if(state!=="play")return;
  for(let b of bushes){if(b.ash>0){b.ash=Math.max(0,b.ash-dt);continue}if(!b.burn)continue;b.burn-=dt;if(sim%7===0&&visible(b.x,b.y,90))particle(b.x+rand(-6,6),b.y+rand(-5,5),pick(["#ff965c","#ffcf7a"]),2,22,.45,6,1);if(sim%24===0){ignite(b.x,b.y,b.r+2);if(!p.car&&D(p,b)<b.r+10)damagePlayer(4);if(p.car&&D(p,b)<b.r+15)hitCar(p.car,1.8);for(let e of people)if(!e.dead&&D(e,b)<b.r+5)hitPed(e,4)}if(b.burn<=0){b.burn=0;b.ash=85}}
@@ -622,7 +669,7 @@ function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;alertT-=dt;
  for(let t of skids)t.t-=dt;skids=skids.filter(t=>t.t>0).slice(-220);
  let oldN=notes.length;for(let n of notes)n.t-=dt;notes=notes.filter(n=>n.t>0);if(oldN!==notes.length)renderNotes();
  vehicles=vehicles.filter(v=>!v.remove&&(!v.dead||v.dead>.002));people=people.filter(e=>!e.gone&&(!e.dead||e.dead>.002)&&!(e.retreat&&D(p,e)>750));
- if(sim%240===0){if(people.filter(e=>e.role==="civil"&&!e.dead).length<60){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}if(vehicles.filter(v=>v.ai==="traffic").length<30){let s=streetPoint(p,700,3500);car(pick(trafficTypes),s.x,s.y,0,"traffic")}spawnGangPatrols()}
+ if(sim%240===0){if(people.filter(e=>e.role==="civil"&&!e.dead).length<60){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}if(vehicles.filter(v=>v.ai==="traffic").length<30){let s=streetPoint(p,700,3500);if(Math.random()<.2){let v=moto(s.x,s.y,0,"traffic");if(Math.random()<.3){v.racer=true;v.max=525;v.rider.helm="#e05263"}}else car(pick(trafficTypes),s.x,s.y,0,"traffic")}spawnGangPatrols()}
  if(sim%1800===0){for(let h of clinics)if(D(p,h)>420)restockClinic(h);if(D(p,base)>680)restockBase()}
  cam.x=mix(cam.x,p.x+(p.car?p.car.vx*.2:Math.cos(p.angle)*14),Math.min(1,dt*6));cam.y=mix(cam.y,p.y+(p.car?p.car.vy*.2:Math.sin(p.angle)*14),Math.min(1,dt*6));
  stepSoundtrack();stepSiren(dt);
@@ -631,12 +678,14 @@ function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;alertT-=dt;
 /* RENDER */
 function visible(x,y,r=60){return Math.abs(x-cam.x)<W/(2*zoom)+r&&Math.abs(y-cam.y)<H/(2*zoom)+r}
 function darkness(){let h=clockMin/60;if(h>=7&&h<18)return .06;if(h>=18&&h<20)return mix(.15,.62,(h-18)/2);if(h>=20||h<5)return .66;return mix(.62,.06,(h-5)/2)}
-function drawCar(v){let{x,y,a,L,B,type,dead}=v;if(!visible(x,y,110))return;c.save();c.translate(x,y);c.rotate(a);rect(c,-L/2+1,-B/2+5,L+4,B+2,"#14222b61");for(let i of[-.34,.27])for(let side of[-1,1])rect(c,i*L-3,side*B/2-2,10,5,"#15232b");rect(c,-L/2,-B/2,L,B,dead?"#505958":v.color);rect(c,-L/2+2,-B/2+2,L-4,1,"#ffffff55");rect(c,-L*.18,-B/2+3,L*.5,B-6,"#304959");
+function drawCar(v){let{x,y,a,L,B,type,dead}=v;if(!visible(x,y,110))return;c.save();c.translate(x,y);c.rotate(a);rect(c,-L/2+1,-B/2+5,L+4,B+2,"#14222b61");if(v.wet&&!v.sunk){c.globalAlpha=.55;ring(c,0,0,v.r*1.5+Math.sin(time*5+v.id)*5,"#d8eef2",2)}if(v.sunk)c.globalAlpha=.5;for(let i of[-.34,.27])for(let side of[-1,1])rect(c,i*L-3,side*B/2-2,10,5,"#15232b");rect(c,-L/2,-B/2,L,B,dead?"#505958":v.color);rect(c,-L/2+2,-B/2+2,L-4,1,"#ffffff55");rect(c,-L*.18,-B/2+3,L*.5,B-6,"#304959");
  if(type==="tank"){for(let side of[-1,1]){rect(c,-L/2,side*(B/2-2)-4,L,8,"#435448");for(let k=-L/2+3;k<L/2;k+=6)rect(c,k,side*(B/2-2)-4,2,8,"#78816d")}rect(c,-16,-13,32,26,dead?"#5a6051":"#a5b282");
   c.save();c.rotate((v.gunAng??v.a)-v.a);rect(c,-6,-4,42,8,dead?"#5a6051":"#5f6e4d");rect(c,32,-5,11,10,dead?"#4c5442":"#39442f");c.restore();
   rect(c,-13,-11,26,22,dead?"#646a55":"#98a67c");rect(c,-4,-3,10,7,dead?"#565c48":"#7d8b64");txt(c,"БАСТИОН",0,17,6,"#2e3b2c")}
  else if(type==="swat"){rect(c,-L/2+2,-B/2+2,L*.68,B-4,dead?"#444":"#31465e");rect(c,-L/2+3,-3,L*.6,6,"#e8eef2");txt(c,"SWAT · СПЕЦНАЗ",-8,3,9,"#162433");for(let i=0;i<4;i++)rect(c,-L/2+6+i*11,-B/2+3,7,4,"#0f1b28"),rect(c,-L/2+6+i*11,B/2-7,7,4,"#0f1b28");rect(c,L*.28,-B/2+3,8,B-6,"#1b2b3c")}
  else if(["ambulance","truck","van","bus"].includes(type)){rect(c,-L/2+2,-B/2+2,L*.62,B-4,dead?"#646560":v.color);if(type==="ambulance"){rect(c,-16,-3,17,6,"#cc5f6d");rect(c,-10,-9,6,18,"#cc5f6d");rect(c,6,-9,5,18,sim%26<13?"#b2ebff":"#659bd1")}if(type==="bus")for(let i=0;i<6;i++){rect(c,-L/2+4+i*9,-B/2+2,6,4,"#354c57");rect(c,-L/2+4+i*9,B/2-6,6,4,"#354c57")}}
+ else if(type==="moto"){rect(c,-L/2+2,-B/2+1,L-4,B-2,dead?"#5d605e":v.color);circ(c,-L*.3,0,6,"#1b2830");circ(c,L*.32,0,6,"#1b2830");rect(c,L*.16,-B/2,5,B,"#23313a");
+  if(v.rider&&!dead){let rc=v.rider.role==="cop"?BLUE:v.rider.role==="fighter"?(v.rider.crew==="secret"?"#8eb8fe":"#ce9af4"):"#c7a18d";rect(c,-9,-5,15,10,rc);circ(c,3,0,5.5,v.rider.helm||(v.rider.role==="cop"?"#31465e":"#d9c9a8"));if(v.rider.helm||v.rider.role==="cop")rect(c,0,-2,8,4,"#1b2830")}}
  else if(type==="pickup"){rect(c,-L/2+3,-B/2+3,L*.42,B-6,"#415557")}
  else{rect(c,-L*.2,-B/2+4,L*.3,B-8,dead?"#5d605e":v.color)}
  if(!dead){for(let s of[-1,1]){rect(c,L/2-3,s*(B/2-5)-2,3,5,"#ffecbb");rect(c,-L/2,s*(B/2-5)-2,3,4,"#f6707a")}
@@ -664,6 +713,12 @@ function drawWorld(){c.setTransform(dpr,0,0,dpr,0,0);rect(c,0,0,W,H,"#293d45");i
  for(let pk of parks)if(overlap({x:vx1,y:vy1,w:vx2-vx1,h:vy2-vy1},pk)){rect(c,pk.x,pk.y,pk.w,pk.h,"#537b5f");ring(c,pk.x+185,pk.y+185,70,"#b8b79c",9);circ(c,pk.x+185,pk.y+185,24,"#418396")}
  rect(c,vx1,river[0]-8,vx2-vx1,river[1]-river[0]+16,"#a7b6a8");rect(c,vx1,river[0],vx2-vx1,river[1]-river[0],"#2c6074");
  c.lineCap="round";for(let e of roads){if(Math.max(e.a.x,e.b.x)<vx1-120||Math.min(e.a.x,e.b.x)>vx2+120||Math.max(e.a.y,e.b.y)<vy1-120||Math.min(e.a.y,e.b.y)>vy2+120)continue;line(c,e.a.x,e.a.y,e.b.x,e.b.y,"#9ca69b",e.w+34);line(c,e.a.x,e.a.y,e.b.x,e.b.y,"#384953",e.w);c.setLineDash([16,20]);line(c,e.a.x,e.a.y,e.b.x,e.b.y,"#e1d29c88",2);c.setLineDash([])}c.lineCap="butt";
+ /* РАЗВОДНОЙ МОСТ: башни, крылья, барьеры */
+ if(visible(DBX,riverMid,340)){let bw=roadW(DBI)/2,bo=bridgeOpen();
+  for(let sy of[-1,1]){let py=riverMid+sy*132;rect(c,DBX-9,py-58,18,58,"#31465a");rect(c,DBX-18,py-62,36,7,"#42566b");if(bo&&sim%36<20)circ(c,DBX,py-68,5,"#ffb054")}
+  if(bo){c.save();c.translate(DBX,river[0]);c.rotate(2.6);rect(c,-bw+8,0,2*bw-16,170,"#3a4a56");rect(c,-bw+8,0,2*bw-16,5,"#e8d29c");c.restore();
+   c.save();c.translate(DBX,river[1]);c.rotate(-2.6);rect(c,-bw+8,0,2*bw-16,170,"#3a4a56");rect(c,-bw+8,0,2*bw-16,5,"#e8d29c");c.restore();
+   for(let sy of[-1,1]){let by=riverMid+sy*178;rect(c,DBX-bw-4,by-5,2*bw+8,9,"#c9b46a");for(let k=-bw+6;k<bw;k+=18)rect(c,DBX+k,by-5,9,9,sim%30<18?"#e2574f":"#f2f2e8");txt(c,"СТОП · МОСТ РАЗВЕДЁН",DBX,by+16,10,"#ffd47b")}}}
  for(let l of lots)if(overlap({x:vx1,y:vy1,w:vx2-vx1,h:vy2-vy1},l)){rect(c,l.x,l.y,l.w,l.h,"#78847c");c.strokeStyle="#a4b1a1";c.lineWidth=2;c.strokeRect(l.x+2,l.y+2,l.w-4,l.h-4)}
  if(visible(base.x,base.y,430)){ring(c,3970,3915,46,"#c9ccaa",3);txt(c,"04 · РУБЕЖ",3970,3922,18,"#cbd6ae");txt(c,"ЗАПРЕТНАЯ ЗОНА",3970,3852,11,"#ff9aa8")}
  for(let b of blocks){if(b.x>vx2||b.x+b.w<vx1||b.y>vy2||b.y+b.h<vy1)continue;if(b.fence){rect(c,b.x,b.y,b.w,b.h,"#a9b3a0");continue}rect(c,b.x+6,b.y+8,b.w+4,b.h+5,"#192c3444");rect(c,b.x-2,b.y-3,b.w+4,b.h-5,b.roof||"#859594");rect(c,b.x,b.y+b.h-11,b.w,10,b.house?"#c8b799":"#93a09c");if(b.special){rect(c,b.x+6,b.y+b.h-25,b.w-12,13,"#20343c");txt(c,b.sign,b.x+b.w/2,b.y+b.h-15,9,b.color||MINT)}else if(!b.house){rect(c,b.x+13,b.y+8,32,19,"#a8b7b2")}}
@@ -671,8 +726,10 @@ function drawWorld(){c.setTransform(dpr,0,0,dpr,0,0);rect(c,0,0,W,H,"#293d45");i
  for(let b of bushes)if(visible(b.x,b.y,32)){if(b.ash>0){circ(c,b.x,b.y,b.r*.8,"#424c44");continue}circ(c,b.x,b.y,b.r,b.burn?"#6b6640":"#3b6e55");circ(c,b.x-b.r*.23,b.y-b.r*.27,b.r*.72,b.burn?"#af874c":"#688e69");if(b.burn)circ(c,b.x+Math.sin(time*11+b.t)*4,b.y-2,5,"#ffbe73")}
  let ng=goal();if(nav.length){c.strokeStyle=goalCol()+"77";c.lineWidth=3;c.setLineDash([12,14]);c.lineDashOffset=-time*19;c.beginPath();nav.forEach((o,i)=>i?c.lineTo(o.x,o.y):c.moveTo(o.x,o.y));c.stroke();c.setLineDash([])}
  for(let t of items)if(t.wait<=0&&visible(t.x,t.y)){let y=t.y+Math.sin(time*3+t.x)*2,col=t.type==="armor"?BLUE:t.type==="hp"?MINT:t.type==="bribe"?GOLD:VIOLET;c.save();c.translate(t.x,y);c.rotate(Math.PI/4);rect(c,-8,-8,16,16,"#20333f");c.strokeStyle=col;c.strokeRect(-8,-8,16,16);c.restore();txt(c,({hp:"+",armor:"◇",ammo:"W",bribe:"$",damage:"×2",fast:"⚡",cloak:"Ø",god:"★"})[t.type],t.x,y+3,10,col)}
+ for(let s of places)if(s.kind==="market"&&visible(s.x,s.y,260)){for(let i=0;i<3;i++)for(let j=0;j<2;j++){let sx=s.x-70+i*62,sy=s.y-30+j*58;rect(c,sx-22,sy-14,44,26,["#7a5a48","#6b6b52","#5f6b7a"][(i+j)%3]);rect(c,sx-26,sy-22,52,9,["#c95f6d","#5f9bc9","#c9a75f"][(i+j)%3])}rect(c,s.x-88,s.y+66,176,10,"#4b5a52")}
  for(let s of places)if(visible(s.x,s.y,90)){let locked=s.kind==="phone"&&stats.rep[s.firm]<[0,30,60][s.tier];c.globalAlpha=locked?.5:1;if(s.kind!=="base"){rect(c,s.x-13,s.y-13,26,26,"#1a2b35");c.strokeStyle=s.color;c.lineWidth=1.5;c.strokeRect(s.x-13,s.y-13,26,26);txt(c,icon[s.kind],s.x,s.y+6,18,s.color)}
-  let label=({home:"ДОМ · СОХРАНЕНИЕ [F]",garage:"ГАРАЖ",clinic:"ПОЛИКЛИНИКА",secret:"АРХИВ 13 · МИССИИ · "+(stats.gangRep.secret||0)+" REP",voodoo:"ВУДУ-КЛАН · МИССИИ · "+(stats.gangRep.voodoo||0)+" REP",shop:"ОРУЖИЕ (пешком)",taxi:"ТАКСИ",temple:"ХРАМ · $50K",base:"БАЗА «РУБЕЖ» · ОПАСНО",frenzy:"FRENZY",phone:s.tier?s.tier*30+" REP":"КОНТРАКТ"})[s.kind];let ly=s.y-(s.kind==="base"?64:25);rect(c,s.x-label.length*2.9-4,ly-9,label.length*5.8+8,13,"#19303ad9");txt(c,label,s.x,ly+1,9,s.color);c.globalAlpha=1}
+  let label=({home:"ДОМ · СОХРАНЕНИЕ [F]",garage:"ГАРАЖ",clinic:"ПОЛИКЛИНИКА",secret:"АРХИВ 13 · МИССИИ · "+(stats.gangRep.secret||0)+" REP",voodoo:"ВУДУ-КЛАН · МИССИИ · "+(stats.gangRep.voodoo||0)+" REP",shop:"ОРУЖИЕ (пешком)",taxi:"ТАКСИ",temple:"ХРАМ · $50K",base:"БАЗА «РУБЕЖ» · ОПАСНО",frenzy:"FRENZY",phone:s.tier?s.tier*30+" REP":"КОНТРАКТ",market:"РЫНОК · ЕДА И СНАРЯЖЕНИЕ"})[s.kind];
+  if(s.kind==="estate"&&ESTATES[s.estate])label=estates[s.estate].own?`${s.name} · ВАШИ · ${cash(Math.round(estates[s.estate].bank))}`:`${s.name} · ПРОДАЁТСЯ ${cash(ESTATES[s.estate].price)}`;let ly=s.y-(s.kind==="base"?64:25);rect(c,s.x-label.length*2.9-4,ly-9,label.length*5.8+8,13,"#19303ad9");txt(c,label,s.x,ly+1,9,s.color);c.globalAlpha=1}
  if(event&&visible(event.point.x,event.point.y,200)){ring(c,event.point.x,event.point.y,90+Math.sin(time*4)*8,VIOLET,2);txt(c,"СТЫЧКА БАНД",event.point.x,event.point.y-105,11,VIOLET)}
  if(ng&&visible(ng.x,ng.y,110)){let col=goalCol();circ(c,ng.x,ng.y,44,col+"22");ring(c,ng.x,ng.y,40+Math.sin(time*3)*4,col,2)}
  for(let e of people)drawPerson(e);for(let v of vehicles)drawCar(v);if(!p.car)drawPerson(p,true);
@@ -686,7 +743,7 @@ function drawWorld(){c.setTransform(dpr,0,0,dpr,0,0);rect(c,0,0,W,H,"#293d45");i
 }
 function mapDraw(q,w,h,full){q.save();rect(q,0,0,w,h,"#142733");let sc=full?Math.min((w-16)/S,(h-16)/S):w/1080,cxp=full?S/2:p.x,cyp=full?S/2:p.y,ox=w/2-cxp*sc,oy=h/2-cyp*sc;if(full)mapProj={sc,ox,oy};const mp=a=>pos(ox+a.x*sc,oy+a.y*sc);q.drawImage(mapImg,ox,oy,S*sc,S*sc);
  let route=full&&pinned?[p,...path(p,pinned,false),pinned]:nav;if(route.length){q.strokeStyle=full&&pinned?BLUE:goalCol();q.lineWidth=full?2:3;q.setLineDash(full?[5,3]:[]);q.beginPath();route.forEach((a,i)=>{let z=mp(a);i?q.lineTo(z.x,z.y):q.moveTo(z.x,z.y)});q.stroke();q.setLineDash([])}
- if(full){for(let s of places){let z=mp(s);circ(q,z.x,z.y,4,s.color);if(["home","secret","voodoo","clinic","shop","garage"].includes(s.kind))txt(q,icon[s.kind],z.x,z.y-6,9,s.color)}for(let[label,x,y]of[["АРХИВ 13",620,380],["ВУДУ",3500,2850],["РУБЕЖ",3970,4210]]) {let z=mp(pos(x,y));txt(q,label,z.x,z.y,10,"#e8ead0")}}
+ if(full){for(let s of places){let z=mp(s);circ(q,z.x,z.y,4,s.color);if(["home","secret","voodoo","clinic","shop","garage","estate","market"].includes(s.kind))txt(q,icon[s.kind],z.x,z.y-6,9,s.color)}for(let[label,x,y]of[["АРХИВ 13",620,380],["ВУДУ",3500,2850],["РУБЕЖ",3970,4210]]) {let z=mp(pos(x,y));txt(q,label,z.x,z.y,10,"#e8ead0")}}
  else{for(let v of vehicles)if(v.type==="swat"&&!v.dead){let z=mp(v);circ(q,z.x,z.y,4,RED);txt(q,"S",z.x,z.y-6,8,RED)}for(let e of people)if(e.ally&&!e.dead){let z=mp(e);circ(q,z.x,z.y,3,MINT)}}
  let ng=goal();if(ng){let z=mp(ng);ring(q,z.x,z.y,7,goalCol(),2)}if(pinned){let z=mp(pinned);ring(q,z.x,z.y,8,BLUE,2);txt(q,"◆",z.x,z.y-9,12,BLUE)}
  let pz=mp(p);q.save();q.translate(pz.x,pz.y);q.rotate(p.car?p.car.a:p.angle);q.fillStyle="#fff";q.beginPath();q.moveTo(7,0);q.lineTo(-5,-4);q.lineTo(-5,4);q.fill();q.restore();q.restore()}
@@ -862,7 +919,18 @@ function showMap(){modal("map","КАРТА ГОРОДА [G] · КЛИК — МЕ
  <div class="actions">${btn("bookPinned","🚖 ТАКСИ К МЕТКЕ","yellow",!pinned)}${btn("clearWay","СБРОСИТЬ МЕТКУ")}${btn("resume","▶ В ИГРУ","main")}</div>
  <p style="font-size:10px">🔵 вы · цветные точки — места · <span style="color:#90baff">△ Архив 13 (${stats.gangRep.secret} REP)</span> · <span style="color:#cb9eff">V Вуду (${stats.gangRep.voodoo} REP)</span> · красная зона — база.</p></aside></div><div id="modalNote"></div>`,"mapmodal")}
 function drawAtlas(){let a=$("atlas");if(!a)return;let box=a.parentElement.getBoundingClientRect();a.width=Math.max(320,box.width);a.height=Math.max(240,box.height);mapDraw(a.getContext("2d"),a.width,a.height,true)}
-function shopModal(place){modal("shop","АРСЕНАЛ · СТРЕЛЬБА ТОЛЬКО ПЕШКОМ",place.name.toUpperCase(),`<p>Оружие нельзя использовать из машины — выходите пешком. Деньги: <b class="gold">${cash(stats.money)}</b></p><div class="grid">${guns.map((w,i)=>i===0?"":`<div class="card"><b style="color:${w.color}">${w.name}</b><p>Урон ${w.dmg} · магазин ${w.mag} · ${p.inv[i]?`у вас ${p.inv[i][0]}+${p.inv[i][1]}`:"нет в наличии у вас"}</p><div class="flex"><span class="gold">${p.inv[i]?cash(w.ammoPrice)+" патроны":cash(w.price)}</span>${p.inv[i]?btn("ammo:"+i,"КУПИТЬ ПАТРОНЫ"):btn("buyGun:"+i,"КУПИТЬ","main")}</div></div>`).join("")}<div class="card"><b>Бронежилет</b><p>Броня до 100</p><div class="flex"><span class="gold">$2,500</span>${btn("buyArmor","КУПИТЬ")}</div></div></div><div class="actions">${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
+function estateModal(pl){let id=pl.estate,st=ESTATES[id],e=estates[id];if(!st||!e)return;
+ if(!e.own){modal("estate","НЕДВИЖИМОСТЬ · ПРОДАЖА",pl.name.toUpperCase(),`<p>${st.desc}</p><p>Цена: <b class="gold">${cash(st.price)}</b> · ваши деньги: <b class="gold">${cash(stats.money)}</b></p><p style="font-size:11px">Доход капает, пока вы играете, и копится до ${st.cap} игровых часов. Забирать нужно лично, подъехав к объекту.</p><div class="actions">${btn("buyEstate:"+id,"КУПИТЬ","main")}${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`);return}
+ let perkBtn=st.perk==="sleep"?btn("sleepEstate:"+id,"🌙 СОН ДО УТРА","yellow"):st.perk==="rest"?(e.motelCd<=0?btn("motelRest:"+id,"🛏 КОМНАТА: +45 HP, +55 БРОНИ","yellow"):btn("motelRest:"+id,"ОТДЫХ: ЖДИТЕ ("+Math.ceil(e.motelCd/60)+" МИН)","",true)):st.perk==="bribe"?(wanted()>0?btn("pawnBribe","🕵 ЗАМЯТЬ ДЕЛО: −1★ · $9,000","yellow"):""):"";
+ modal("estate","ВАША НЕДВИЖИМОСТЬ",pl.name.toUpperCase(),`<p>${st.desc}</p><p>Накоплено к выдаче: <b class="gold">${cash(Math.round(e.bank))}</b></p><div class="actions">${btn("collectEstate:"+id,"СОБРАТЬ ДОХОД","main")}${perkBtn}${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
+function marketModal(){modal("market","НОЧНОЙ РЫНОК «БАЗАР»","ЕДА · СНАРЯЖЕНИЕ · ЧЁРНЫЙ ЛОТ",`<p>Деньги: <b class="gold">${cash(stats.money)}</b>. Товар с рук — дешевле аптек и арсенала.</p><div class="grid">
+ <div class="card"><b>🌯 Шаурма «Неаполь»</b><p>+25 здоровья, горячая.</p><div class="flex"><span class="gold">$60</span>${btn("mkt:shaurma","КУПИТЬ")}</div></div>
+ <div class="card"><b>🩹 Аптечка с рук</b><p>+45 здоровья.</p><div class="flex"><span class="gold">$380</span>${btn("mkt:medkit","КУПИТЬ")}</div></div>
+ <div class="card"><b>🦺 Бронежилет (б/у)</b><p>+55 брони.</p><div class="flex"><span class="gold">$420</span>${btn("mkt:armor","КУПИТЬ")}</div></div>
+ <div class="card"><b>🔫 Патроны к текущему</b><p>Пополнить запас текущего оружия.</p><div class="flex"><span class="gold">$200</span>${btn("mkt:ammo","КУПИТЬ")}</div></div>
+ <div class="card"><b>🎲 Чёрный лот</b><p>Случайный бонус: усилители, взятка или куш.</p><div class="flex"><span class="gold">$350</span>${btn("mkt:lot","ИСПЫТАТЬ УДАЧУ","yellow")}</div></div>
+</div><div class="actions">${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
+function shopModal(place){modal("shop","АРСЕНАЛ · СТРЕЛЬБА ТОЛЬКО ПЕШКОМ",place.name.toUpperCase(),`<p>Оружие нельзя использовать из машины — выходите пешком. Деньги: <b class="gold">${cash(stats.money)}</b></p><div class="grid">${guns.map((w,i)=>i===0?"":`<div class="card"><b style="color:${w.color}">${w.name}</b><p>Урон ${w.dmg} · магазин ${w.mag} · ${p.inv[i]?`у вас ${p.inv[i][0]}+${p.inv[i][1]}`:"нет в наличии у вас"}</p><div class="flex"><span class="gold">${p.inv[i]?cash(shopPrice(w.ammoPrice))+" патроны":cash(shopPrice(w.price))}${estates.stall&&estates.stall.own?" −25%":""}</span>${p.inv[i]?btn("ammo:"+i,"КУПИТЬ ПАТРОНЫ"):btn("buyGun:"+i,"КУПИТЬ","main")}</div></div>`).join("")}<div class="card"><b>Бронежилет</b><p>Броня до 100</p><div class="flex"><span class="gold">${cash(shopPrice(2500))}</span>${btn("buyArmor","КУПИТЬ")}</div></div></div><div class="actions">${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
 function garageModal(place){garageTarget=p.car||nearest(vehicles,p,v=>!v.dead&&D(v,p)<130);let v=garageTarget;if(!v){notify("Нужна машина рядом с гаражом.");resume();return}
  let repairCost=Math.max(0,Math.round((v.maxHp-v.hp)*14));modal("garage","ГАРАЖ · ТЮНИНГ БЕЗ ТУРЕЛЕЙ (стрельбы из авто нет)",place.name.toUpperCase(),`<p><b>${v.name}</b> · прочность ${Math.round(v.hp)}/${v.maxHp} · двигатель +${v.tune||0} · броня +${v.armorUp||0}<br>Деньги: <b class="gold">${cash(stats.money)}</b></p>
  <div class="palette">${paints.map(col=>`<button class="swatch ${v.color===col?"sel":""}" data-act="paint:${col}" style="background:${col}" aria-label="цвет"></button>`).join("")}</div>
@@ -881,7 +949,7 @@ function updateHUD(){if(!p)return;$("money").textContent=cash(stats.money);$("mu
  $("hp").style.width=cl(p.hp,0,100)+"%";$("hpn").textContent=Math.ceil(p.hp);$("ar").style.width=cl(p.armor,0,100)+"%";$("arn").textContent=Math.ceil(p.armor);
  let l=wanted(),swatN=vehicles.filter(v=>v.type==="swat"&&!v.dead&&(v.ai==="law"||v.ai==="swatPark")).length;$("stars").innerHTML=l?("★".repeat(l)+(l>=4?` <span style="font-size:11px">🚨 SWAT ×${swatN||"…"}</span>`:"")):"";
  for(let kind of["secret","voodoo"]){let rep=stats.gangRep[kind]||0,bar=$(kind==="secret"?"repSecretBar":"repVoodooBar"),tx=$(kind==="secret"?"repSecretTxt":"repVoodooTxt");bar.style.width=((rep+100)/2)+"%";tx.textContent=rep+" "+loyaltyLabel(rep)}
- let hh=Math.floor(clockMin/60),mm=Math.floor(clockMin%60);$("clock").innerHTML=`<span>${hh>=20||hh<6?"🌙 НОЧЬ":"☀ ДЕНЬ"}</span><b>${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}</b>`;$("district").textContent=districtName(p);
+ let hh=Math.floor(clockMin/60),mm=Math.floor(clockMin%60);$("clock").innerHTML=`<span>${hh>=20||hh<6?"🌙 НОЧЬ":"☀ ДЕНЬ"}${bridgeOpen()?" 🌉":""}</span><b>${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}</b>`;$("district").textContent=districtName(p);
  let w=guns[p.gun],inv=p.inv[p.gun]||[0,0];
  if(p.car){$("weapon").textContent="🚗 В МАШИНЕ · СТРЕЛЬБА ОТКЛЮЧЕНА";$("weapon").style.color=RED;$("ammo").textContent="[E] выйти → стрелять";$("carText").innerHTML=`${p.car.name} · прочность ${Math.round(p.car.hp)}/${p.car.maxHp} · ${Math.round(Math.abs(p.car.s)*.36)} км/ч<br><span style="color:var(--gold)">Огонь из авто убран у всех. Полиция/SWAT стреляют только пешком.</span>${shift?"<br>Смена активна · T — меню смены":""}${p.passenger?"<br>Вы пассажир такси":""}`}
  else{$("weapon").textContent=w.name+(p.reload>0?" · ПЕРЕЗАРЯДКА…":"");$("weapon").style.color=w.color;$("ammo").textContent=p.gun===0?"—":`${inv[0]} / ${inv[1]}`;$("carText").innerHTML=`Пешком · Tab оружие · R перезарядка${p.buffs.god>0?" · ★ неуязвимость "+Math.ceil(p.buffs.god)+"с":""}${p.buffs.cloak>0?" · Ø невидимость":""}${p.buffs.damage>0?" · ×2 урон":""}`}
@@ -899,8 +967,10 @@ function updateHUD(){if(!p)return;$("money").textContent=cash(stats.money);$("mu
  // hint
  let hint="",pl=nearest(places,p,s=>D(s,p)<(p.car?105:72));
  if(jobs&&p.car&&D(p.car,jobs.phase==="pickup"?jobs.point:jobs.drop)<95)hint=jobs.med?"F · начать погрузку/передачу пациента (остановитесь)":"Остановитесь в метке для посадки/высадки";
- else if(!p.car&&nearest(vehicles,p,v=>!v.dead&&D(v,p)<86))hint="E · сесть в машину (стрелять из неё нельзя)";
+ else if(!p.car&&nearest(vehicles,p,v=>!v.dead&&D(v,p)<86))hint="E · сесть в машину (угон: водителя выбросит)";
  else if(p.car&&!p.passenger)hint=(p.car.type==="taxi"||p.car.type==="ambulance")&&!shift?"T · начать смену · E выйти":"E · выйти и стрелять пешком · Space тормоз";
+ else if(pl&&pl.estate)hint=estates[pl.estate].own?`F · ${pl.name}: собрать доход $${Math.round(estates[pl.estate].bank)}`:`F · купить: ${pl.name} · ${cash(ESTATES[pl.estate].price)}`;
+ else if(pl&&pl.kind==="market")hint="F · ночной рынок: еда, патроны, чёрный лот";
  else if(pl)hint=`F · ${pl.name}`;
  let he=$("hint");he.hidden=!hint;he.textContent=hint;
 }
@@ -911,6 +981,7 @@ function doContext(){wake();if(doLoading(true))return;let pl=nearest(places,p,s=
  else if(pl.kind==="garage")garageModal(pl);else if(pl.kind==="clinic"){modal("clinic","ПОЛИКЛИНИКА · 03",pl.name.toUpperCase(),`<p>Полное лечение и осмотр. Скорые стоят у входа — на них T открывает смену фельдшера.</p><div class="actions">${btn("clinicHeal","ЛЕЧЕНИЕ · $3,000","main")}${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
  else if(pl.kind==="temple"){modal("temple","ХРАМ","ТИХАЯ ГАВАНЬ",`<p>Пожертвование $50,000: снять розыск и +5 ко всем фирма́м. На лояльность банд не влияет.</p><div class="actions">${btn("templeDonate","ПОЖЕРТВОВАТЬ $50,000","yellow")}${btn("resume","ВЫЙТИ")}</div><div id="modalNote"></div>`)}
  else if(pl.kind==="secret")gangDesk("secret");else if(pl.kind==="voodoo")gangDesk("voodoo");
+ else if(pl.kind==="market")marketModal();else if(pl.estate)estateModal(pl);
  else if(pl.kind==="phone"||pl.kind==="frenzy")startContract(pl);
  else if(pl.kind==="taxi"){showMap();notify("Выберите destination справа или метку на карте, затем «Такси к метке».",GOLD)}
  else notify(pl.name)}
@@ -938,9 +1009,21 @@ function handleAct(raw){wake();let parts=String(raw).split(":"),act=parts[0];
  if(act==="recover"){respawnPlayer();return}if(act==="startShift"){startShift();return}if(act==="endShift"){stopShift();resume();return}
  if(act==="clinicHeal"){if(spend(3000)){p.hp=100;notify("Лечение завершено: здоровье 100.",MINT);chime();resume()}return}
  if(act==="templeDonate"){if(spend(50000)){resetLaw();for(let i=0;i<3;i++)stats.rep[i]=cl(stats.rep[i]+5,-100,100);notify("🕯 Розыск снят. Город стал чуть добрее.",VIOLET);checkpoint("храм");resume()}return}
- if(act==="buyArmor"){if(spend(2500)){p.armor=100;notify("Бронежилет надет.");let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
- if(act==="buyGun"){let i=+parts[1],w=guns[i];if(spend(w.price)){giveGun(i,w.mag*3,true);notify("Куплено: "+w.name+". Используйте пешком!");chime();let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
- if(act==="ammo"){let i=+parts[1],w=guns[i];if(spend(w.ammoPrice)){giveGun(i,w.mag*2,false);notify("Патроны: "+w.name);let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
+ if(act==="buyEstate"){let id=parts[1],st=ESTATES[id];if(st&&!estates[id].own&&spend(st.price)){estates[id].own=true;estates[id].bank=0;notify("🔑 Куплено: "+st.name+". Доход капает, пока вы играете.",GOLD);chime();saveGame(true,"покупка недвижимости");estateModal(places.find(pl=>pl.estate===id))}return}
+ if(act==="collectEstate"){let id=parts[1],e=estates[id];if(e?.own){let v=Math.round(e.bank);if(v>=1){stats.money+=v;stats.income+=v;e.bank=0;notify("Аренда собрана: +"+cash(v),GOLD);chime();saveGame(true,"доход недвижимости");estateModal(places.find(pl=>pl.estate===id))}else notify("Пока пусто — доход ещё не накопился.")}return}
+ if(act==="sleepEstate"){clockMin=600;p.hp=Math.min(100,p.hp+40);heat=Math.max(0,heat-60);saveGame(true,"сон в своей квартире");resume();notify("🌅 Утро. Выспались: +здоровье, розыск остыл.",MINT);return}
+ if(act==="motelRest"){let id=parts[1],e=estates[id];if(e?.own&&e.motelCd<=0){p.hp=Math.min(100,p.hp+45);p.armor=Math.min(100,p.armor+55);e.motelCd=240;notify("🛏 Комната взята: +45 здоровья, +55 брони.",MINT);chime();estateModal(places.find(pl=>pl.estate===id))}return}
+ if(act==="pawnBribe"){if(wanted()>0&&spend(9000)){heat=thresholds[Math.max(0,wanted()-1)];notify("🕵 Ломбард «замял» дело: розыск −1★.",GOLD);checkpoint("замятое дело");estateModal(places.find(pl=>pl.estate==="pawn"))}return}
+ if(act==="mkt"){let k=parts[1];
+  if(k==="shaurma"){if(spend(60)){p.hp=Math.min(100,p.hp+25);notify("🌯 Вкусно: +25 здоровья.",MINT);chime()}}
+  else if(k==="medkit"){if(spend(380)){p.hp=Math.min(100,p.hp+45);notify("🩹 Аптечка: +45 здоровья.",MINT);chime()}}
+  else if(k==="armor"){if(spend(420)){p.armor=Math.min(100,p.armor+55);notify("🦺 Бронежилет надет.",MINT)}}
+  else if(k==="ammo"){let i=p.gun,w=guns[i];if(i>0&&spend(200)){giveGun(i,w.mag*2,false);notify("🔫 Патроны: "+w.name,GOLD)}else if(i===0)notify("Кулакам патроны не нужны.",RED)}
+  else if(k==="lot"){if(spend(350)){let roll=pick(["damage","fast","god","cloak","bribe","cash","cash"]);if(roll==="bribe"){heat=thresholds[Math.max(0,wanted()-1)];notify("🎲 Лот: взятка — розыск −1★.",GOLD)}else if(roll==="cash"){stats.money+=1500;stats.income+=1500;notify("🎲 Лот: куш! +$1,500",GOLD);chime()}else{p.buffs[roll]=30;notify("🎲 Лот: усиление "+({damage:"×2 урон",fast:"быстрая перезарядка",god:"неуязвимость",cloak:"невидимость"})[roll]+" · 30с",VIOLET)}}}
+  marketModal();return}
+ if(act==="buyArmor"){if(spend(shopPrice(2500))){p.armor=100;notify("Бронежилет надет.");let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
+ if(act==="buyGun"){let i=+parts[1],w=guns[i];if(spend(shopPrice(w.price))){giveGun(i,w.mag*3,true);notify("Куплено: "+w.name+". Используйте пешком!");chime();let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
+ if(act==="ammo"){let i=+parts[1],w=guns[i];if(spend(shopPrice(w.ammoPrice))){giveGun(i,w.mag*2,false);notify("Патроны: "+w.name);let pl=nearest(places,p,s=>s.kind==="shop");if(pl)shopModal(pl)}return}
  if(act==="paint"){let v=garageTarget;if(v&&spend(4000)){v.color=parts.slice(1).join(":");heat=thresholds[Math.max(0,wanted()-1)];notify("Перекрашено. Розыск −1★, если был.");let pl=nearest(places,p,s=>s.kind==="garage");if(pl)garageModal(pl)}return}
  if(act==="garageRepair"){let v=garageTarget;if(v){let cost=Math.max(0,Math.round((v.maxHp-v.hp)*14));if(spend(cost)){v.hp=v.maxHp;notify("Ремонт завершён.");chime();let pl=nearest(places,p,s=>s.kind==="garage");if(pl)garageModal(pl)}}return}
  if(act==="garageArmor"){let v=garageTarget;if(v&&spend(9000)){v.armorUp=(v.armorUp||0)+1;v.maxHp+=90;v.hp+=90;notify("Броня машины усилена.");let pl=nearest(places,p,s=>s.kind==="garage");if(pl)garageModal(pl)}return}
