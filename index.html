@@ -249,7 +249,7 @@ function toggleHudPart(k){if(!["stats","task","feed","mini","vol","equip"].inclu
 function muteSiren(){try{if(sirenGain&&audio){sirenGain.gain.cancelScheduledValues(audio.currentTime);sirenGain.gain.setValueAtTime(0,audio.currentTime)}}catch(e){}}
 applyHud();
 function applyVolumes(){if(musicGain)musicGain.gain.value=soundOn?musicVol*.9:0;if(sfxGain)sfxGain.gain.value=soundOn?sfxVol:0;document.querySelectorAll(".musicVolInput").forEach(el=>el.value=Math.round(musicVol*100));document.querySelectorAll(".sfxVolInput").forEach(el=>el.value=Math.round(sfxVol*100));let mv=$("musicVolVal"),sv=$("sfxVolVal");if(mv)mv.textContent=Math.round(musicVol*100)+"%";if(sv)sv.textContent=Math.round(sfxVol*100)+"%";document.querySelectorAll(".musicVolValTxt").forEach(el=>el.textContent=Math.round(musicVol*100)+"%");document.querySelectorAll(".sfxVolValTxt").forEach(el=>el.textContent=Math.round(sfxVol*100)+"%");if($("soundBtn"))$("soundBtn").textContent=soundOn?"♫":"✕";if($("sirenBtn"))$("sirenBtn").textContent=sirenOn?"🚨 ВКЛ":"🚨 ВЫКЛ";if($("trackName"))$("trackName").textContent=radio>=TRACKS.length?"РАДИО ВЫКЛ":TRACKS[radio].name;saveAudioPrefs()}
-function wake(){try{if(!audio){audio=new(window.AudioContext||window.webkitAudioContext)();musicGain=audio.createGain();sfxGain=audio.createGain();musicGain.connect(audio.destination);sfxGain.connect(audio.destination);let sr=audio.sampleRate,buf=audio.createBuffer(1,sr*.35,sr),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noiseBuf=buf;sirenOsc=audio.createOscillator();sirenOsc.type="triangle";sirenOsc.frequency.value=780;sirenGain=audio.createGain();sirenGain.gain.value=0;sirenOsc.connect(sirenGain);sirenGain.connect(sfxGain);sirenOsc.start();applyVolumes()}if(audio.state==="suspended")audio.resume().catch(()=>{})}catch(e){}}
+function wake(){try{if(!audio){audio=new(window.AudioContext||window.webkitAudioContext)();musicGain=audio.createGain();sfxGain=audio.createGain();musicGain.connect(audio.destination);sfxGain.connect(audio.destination);let sr=audio.sampleRate,buf=audio.createBuffer(1,sr*.35,sr),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noiseBuf=buf;sirenOsc=audio.createOscillator();sirenOsc.type="sine";sirenOsc.frequency.value=690;sirenGain=audio.createGain();sirenGain.gain.value=0;sirenOsc.connect(sirenGain);sirenGain.connect(sfxGain);sirenOsc.start();applyVolumes()}if(audio.state==="suspended")audio.resume().catch(()=>{})}catch(e){}}
 function tone(freq,dur=.09,type="triangle",vol=.05,to=0,dest=null,delay=0){if(!soundOn||!audio||audio.state!=="running")return;let t=audio.currentTime+delay,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(to)o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(dest||sfxGain||audio.destination);o.start(t);o.stop(t+dur+.02);o.onended=()=>{try{o.disconnect();g.disconnect()}catch(e){}}}
 function noiseHit(dur=.08,vol=.12,filterFreq=1800,type="highpass",delay=0){if(!soundOn||!audio||audio.state!=="running"||!noiseBuf)return;let t=audio.currentTime+delay,src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();src.buffer=noiseBuf;src.playbackRate.value=rand(.9,1.1);f.type=type;f.frequency.value=filterFreq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);src.connect(f);f.connect(g);g.connect(sfxGain||audio.destination);src.start(t,rand(0,.1));src.stop(t+dur+.02);src.onended=()=>{try{src.disconnect();f.disconnect();g.disconnect()}catch(e){}}}
 const beep=(f=540,d=.09,type="triangle",v=.05,to=0)=>tone(f,d,type,v,to);
@@ -266,16 +266,16 @@ function playShootSound(wi,dist=0){ // === ЗВУК СТРЕЛЬБЫ для ка
  else if(wi===7){noiseHit(.16,.14*k,700,"bandpass");tone(260,.14,"triangle",.06*k,90)}
 }
 function playExplosion(dist=0){let k=cl(1-dist/950,0,1);noiseHit(.5,.4*k,320,"lowpass");tone(82,.42,"sawtooth",.18*k,24)}
-function stepSiren(dt){ // === ЗВУК МИГАЛОК / СИРЕН ===
+function stepSiren(dt){ // === ЗВУК МИГАЛОК / СИРЕН (мягкий вайл, приглушённый) ===
  if(!audio||!sirenGain||!sirenOsc)return;let target=0;
  if(state==="play"&&soundOn&&sirenOn&&p){
    let md=1e9;for(let v of vehicles)if(!v.dead&&(v.type==="police"||v.type==="swat"||(v.type==="tank"&&v.ai==="law")))md=Math.min(md,D(v,p));
-   if(wanted()>0&&md<820)target=(1-md/820)*.16;
-   if(p.car?.type==="ambulance"&&shift?.kind==="med"&&Math.abs(p.car.s)>30)target=Math.max(target,.07);
-   if(p.car?.type==="police"&&Math.abs(p.car.s)>60)target=Math.max(target,.05);
-   sirenOsc.frequency.setTargetAtTime(Math.sin(time*6.2)>0?965:715,audio.currentTime,.03);
+   if(wanted()>0&&md<820)target=Math.pow(1-md/820,1.4)*.085;
+   if(p.car?.type==="ambulance"&&shift?.kind==="med"&&Math.abs(p.car.s)>30)target=Math.max(target,.045);
+   if(p.car?.type==="police"&&Math.abs(p.car.s)>60)target=Math.max(target,.03);
+   sirenOsc.frequency.setTargetAtTime(690+Math.sin(time*2.1)*160,audio.currentTime,.07);
  }
- try{sirenGain.gain.setTargetAtTime(target,audio.currentTime,.09)}catch(e){}
+ try{sirenGain.gain.setTargetAtTime(target,audio.currentTime,.16)}catch(e){}
 }
 const TRACKS=[
 {name:"16-BIT · NIGHT SHIFT",stepSec:.135,root:110,bass:[0,0,12,0,3,3,15,3,5,5,17,5,7,7,10,7],lead:[12,-1,15,19,17,-1,15,12,10,-1,12,15,19,17,15,-1,12,-1,15,19,22,-1,19,17,15,12,10,7,12,-1,-1,-1],arp:[0,3,7,12,3,7,10,15,5,8,12,17,7,10,14,19]},
@@ -336,7 +336,7 @@ function reset(d=null){
  for(let i=0;i<30;i++){let s=streetPoint(null,0,0,true);items.push({...s,type:pick(["hp","armor","bribe","ammo","damage","fast","god","cloak"]),wait:0})}
  items.push({x:home.x-28,y:home.y-24,type:"ammo",wait:0});renderNotes();
 }
-function car(type,x,y,a=0,ai=null){let[name,L,B,max,maxHp,color]=cfg[type];let v={type,x,y,a,name,L,B,max,maxHp,color,hp:maxHp,ai,id:++uid,vx:0,vy:0,s:0,r:type==="tank"?26:Math.max(15,L*.35),dead:0,cd:0,route:[],timer:rand(0,.5),arrived:false,wait:0,goal:null,driver:!!ai,deployed:false,deployCd:0,deployT:0,tune:0,armorUp:0};vehicles.push(v);if(["sedan","hatch","coupe","pickup","van","suv"].includes(type))v.color=pick(paints);if(ai==="traffic"){let q=nearRoad(v);if(q){v.x=q.x;v.y=q.y}setRoute(v,streetPoint(v,500,2200))}if(ai==="law")setRoute(v,p||v);return v}
+function car(type,x,y,a=0,ai=null){let[name,L,B,max,maxHp,color]=cfg[type];let v={type,x,y,a,name,L,B,max,maxHp,color,hp:maxHp,ai,id:++uid,vx:0,vy:0,s:0,r:type==="tank"?26:Math.max(15,L*.35),dead:0,cd:0,gunCd:0,gunAng:a,route:[],timer:rand(0,.5),arrived:false,wait:0,goal:null,driver:!!ai,deployed:false,deployCd:0,deployT:0,tune:0,armorUp:0};vehicles.push(v);if(["sedan","hatch","coupe","pickup","van","suv"].includes(type))v.color=pick(paints);if(ai==="traffic"){let q=nearRoad(v);if(q){v.x=q.x;v.y=q.y}setRoute(v,streetPoint(v,500,2200))}if(ai==="law")setRoute(v,p||v);return v}
 function setRoute(v,to){v.route=path(v,to);while(v.route.length>1&&D(v,v.route[0])<45)v.route.shift();v.arrived=false;v.goal=pos(to.x,to.y)}
 function driveTraffic(v){if(!v||v.dead)return;v.ai="traffic";v.driver=true;v.deployed=false;setRoute(v,streetPoint(v,600,2400))}
 function ped(x,y,role="civil",crew=""){let hp=role==="swat"?175:role==="soldier"?125:role==="cop"?100:role==="fighter"?92:48;let e={x,y,a:rand(0,TAU),role,crew,id:++uid,hp,maxHp:hp,r:8,dead:0,burn:0,cd:rand(.4,1.6),walk:rand(0,10),panic:0,goal:null,color:role==="swat"?"#31465e":role==="soldier"?"#7c8f5e":role==="cop"?BLUE:crew==="secret"?"#8eb8fe":crew==="voodoo"?"#ce9af4":pick(["#b6939d","#a4b3bf","#d4bd8a","#9dbb9e","#c7a18d"]),nav:[],timer:0,homePos:pos(x,y),ally:false,helpT:0,angered:false,incident:false,retreat:false};people.push(e);walkGoal(e);return e}
@@ -358,12 +358,22 @@ function enterCar(){if(p.car){if(p.passenger){cancelTaxi(true);return}leaveCar()
  if(v.driver&&v.ai){let e=ped(v.x-Math.sin(v.a)*38,v.y+Math.cos(v.a)*38);move(e,0,0,8);e.panic=4;e.fear=pos(v.x,v.y);crime(v.type==="police"||v.type==="swat"?55:23)}
  v.ai=null;v.driver=true;v.deployed=false;p.car=v;p.x=v.x;p.y=v.y;p.angle=v.a;p.passenger=false;if(v===garageCar)garageCar=null;
  if(v.type==="ambulance")notify("Скорая на связи. T — смена фельдшера. Сирена 🚨 работает на вызове.",MINT);if(v.type==="taxi")notify("T — получать заказы такси.",GOLD);if(v.type==="swat")notify("Вы угнали фургон СПЕЦНАЗА! Розыск вырос.",RED),crime(70);
- if(v.type==="tank"){maxWanted("ТРЕВОГА! Угон танка — 6★! Стрельбы из техники нет: давите и тараньте.");for(let e of people)if(e.role==="soldier")e.angered=true}
+ if(v.type==="tank"){maxWanted("ТРЕВОГА! Угон танка — 6★! Пушка: ОГОНЬ/ЛКМ (перезарядка ~3с). Пули броню не берут — только взрывы.");for(let e of people)if(e.role==="soldier")e.angered=true}
 }
 function damagePlayer(n){if(state!=="play"||p.safe>0||p.buffs.god>0)return;let use=Math.min(p.armor,n*.62);p.armor-=use;p.hp-=(n-use);flash=.25;shake=Math.max(2,shake);if(p.hp<=0){p.hp=0;downPlayer(false)}}
 function ignite(x,y,r){for(let b of bushes)if(!b.ash&&!b.burn&&D(b,{x,y})<r+b.r)b.burn=rand(4.5,6.5)}
+/* ПУШКА ТАНКА: медленный мощный снаряд, взрыв при попадании (механика ракетомёта) */
+function fireCannon(v,tx,ty,byPlayer){if(v.gunCd>0||v.dead)return false;v.gunCd=byPlayer?2.7:3.6;let a=Math.atan2(ty-v.y,tx-v.x);v.gunAng+=cl(diff(a,v.gunAng),-.35,.35);
+ shots.push({x:v.x+Math.cos(a)*40,y:v.y+Math.sin(a)*40,vx:Math.cos(a)*560,vy:Math.sin(a)*560,t:1.7,wi:5,owner:byPlayer?p:v,damage:150});
+ particle(v.x+Math.cos(a)*42,v.y+Math.sin(a)*42,"#ffd27a",9,120,.3,8,1);particle(v.x+Math.cos(a)*46,v.y+Math.sin(a)*46,"#8f9a92",6,70,.5,9,1);pulse(v.x+Math.cos(a)*44,v.y+Math.sin(a)*44,"#ffdd91",46);
+ v.vx-=Math.cos(a)*26;v.vy-=Math.sin(a)*26;shake=Math.max(shake,v===p.car?7:5*(1-D(v,p)/900));
+ noiseHit(.3,.3,320,"lowpass");tone(90,.34,"sawtooth",.24,28);
+ if(byPlayer)crime(9);
+ return true}
 function burst(x,y,r,power,owner,immune=null){pulse(x,y,"#ffdd91",r);particle(x,y,"#ff9c60",26,170,.65,7);particle(x,y,"#ffe7aa",11,220,.4,4);particle(x,y,"#637074",12,65,1.2,9,1);ignite(x,y,r*.65);let d=D(p,{x,y});if(d<850){shake=Math.max(shake,10*(1-d/850));playExplosion(d)}if(!p.car&&d<r)damagePlayer((1-d/r)*power);for(let v of[...vehicles]){if(v.dead||v===immune)continue;let dd=D(v,{x,y});if(dd<r)hitCar(v,(1-dd/r)*power,owner,immune)}for(let e of[...people])if(!e.dead){let dd=D(e,{x,y});if(dd<r)hitPed(e,(1-dd/r)*power,owner)}}
-function hitCar(v,n,owner=null,immune=null){if(!v||v.dead)return;v.hp-=n;if(v===p.car&&n>8){shake=Math.max(shake,2);if(jobs?.phase==="drop")jobs.comfort=cl(jobs.comfort-n*.7,0,100)}if(v.hp<=0){let occupied=v.driver;v.hp=0;v.dead=16;v.ai=null;v.driver=false;v.s=v.vx=v.vy=0;if(v===garageCar)garageCar=null;if(p.car===v){leaveCar(true);damagePlayer(34);p.safe=1.6}if(owner===p){if(occupied)crime(v.type==="police"||v.type==="swat"?38:12);stats.money+=80;if(contract?.type==="frenzy")contract.kills++;if(v.type==="swat"){stats.swatKills=(stats.swatKills||0)+1;notify("Фургон спецназа уничтожен!",GOLD)}}burst(v.x,v.y,118,v.type==="tank"?160:125,owner,immune||v)}}
+function hitCar(v,n,owner=null,immune=null,src=null){if(!v||v.dead)return;
+ if(v.type==="tank"&&src==="shot"){n*=.05;if(owner===p&&time-(v._armMsg||-9)>4){v._armMsg=time;notify("🛡 Броня «Бастиона»: пули почти не берут. Танку вредят только взрывы и таран.",BLUE)}particle(v.x+rand(-14,14),v.y+rand(-14,14),"#d8e0d2",2,42,.25,3)}
+ v.hp-=n;if(v===p.car&&n>8){shake=Math.max(shake,2);if(jobs?.phase==="drop")jobs.comfort=cl(jobs.comfort-n*.7,0,100)}if(v.hp<=0){let occupied=v.driver;v.hp=0;v.dead=16;v.ai=null;v.driver=false;v.s=v.vx=v.vy=0;if(v===garageCar)garageCar=null;if(p.car===v){leaveCar(true);damagePlayer(34);p.safe=1.6}if(owner===p){if(occupied)crime(v.type==="police"||v.type==="swat"?38:12);stats.money+=80;if(contract?.type==="frenzy")contract.kills++;if(v.type==="swat"){stats.swatKills=(stats.swatKills||0)+1;notify("Фургон спецназа уничтожен!",GOLD)}}burst(v.x,v.y,118,v.type==="tank"?160:125,owner,immune||v)}}
 function hitPed(e,n,owner=null,fire=false){if(!e||e.dead)return;let wasAlive=e.hp>0;e.hp-=n;
  if(owner===p){e.panic=Math.max(e.panic,3);e.fear=pos(p.x,p.y);
    if((e.crew==="secret"||e.crew==="voodoo")&&e.role==="fighter"&&!e._repHitCd){e._repHitCd=2.5;changeGangRep(e.crew,-3,"атака на члена группировки")}
@@ -380,7 +390,7 @@ function hitPed(e,n,owner=null,fire=false){if(!e||e.dead)return;let wasAlive=e.h
 function isHostileToPlayer(o){if(!o||o===p)return false;if(o.ally)return false;if(o.role==="swat")return wanted()>0||o.angered;if(o.role==="cop")return unwantedCheck(o);if(o.role==="soldier")return o.angered||inBase(p)||wanted()>=6;if(o.role==="fighter"){if(o.crew&&isAllyGang(o.crew)&&!o.angered)return false;return o.angered||contract?.target===o||contract?.targets?.includes(o)||contract?.guards?.includes(o)||(o.crew&&isHostileGang(o.crew))}return false}
 function unwantedCheck(o){return wanted()>0}
 function canShotHit(owner,target){if(!target||target===owner||target.dead)return false;if(target===p)return isHostileToPlayer(owner);if(target.L){ // vehicle
-   if(owner===p)return target!==p.car;if(owner.ally)return["police","swat","tank"].includes(target.type);if(owner.role==="cop"||owner.role==="swat"||owner.role==="soldier")return target===p.car;if(owner.role==="fighter")return target===p.car||target.type==="police"||target.type==="swat";return false}
+   if(owner.L)return owner!==target&&owner.ai==="law"&&owner.type==="tank";if(owner===p)return target!==p.car;if(owner.ally)return["police","swat","tank"].includes(target.type);if(owner.role==="cop"||owner.role==="swat"||owner.role==="soldier")return target===p.car;if(owner.role==="fighter")return target===p.car||target.type==="police"||target.type==="swat";return false}
  // ped
  if(owner===p)return true;if(owner.ally)return["cop","swat","soldier"].includes(target.role)||(target.role==="fighter"&&target.crew!==owner.crew);
  if(owner.role==="cop"||owner.role==="swat"||owner.role==="soldier")return target.role==="fighter"&&(target.ally||target.incident||target.angered||(target.crew&&isHostileGang(target.crew)===false&&wanted()>0))||target.incident;
@@ -392,8 +402,9 @@ function shoot(owner,wi,angle,power=1){let w=guns[wi];if(!w||wi===0)return; // �
  particle(owner.x+Math.cos(angle)*off,owner.y+Math.sin(angle)*off,w.color,3,45,.14,4);
  playShootSound(wi,owner===p?0:D(owner,p)); // ЗВУК СТРЕЛЬБЫ
 }
-function playerShoot(){ // === СТРЕЛЬБА ИЗ МАШИНЫ УБРАНА ===
- if(p.car){if(time-lastNoShootMsg>2.2){lastNoShootMsg=time;notify("⛔ Стрельба из машины отключена. Остановитесь и выйдите [E], чтобы стрелять.",RED);beep(180,.08,"square",.045,120)}p.cd=.2;return}
+function playerShoot(){ // === СТРЕЛЬБА: только пешком; из техники — только пушка танка ===
+ if(p.car){if(p.car.type==="tank"&&!p.passenger){if(p.car.gunCd<=0){let tx,ty;if(mouse.aim){tx=(mouse.x-W/2)/zoom+cam.x;ty=(mouse.y-H/2)/zoom+cam.y}else{tx=p.x+Math.cos(p.car.a)*520;ty=p.y+Math.sin(p.car.a)*520}fireCannon(p.car,tx,ty,true)}return}
+  if(time-lastNoShootMsg>2.2){lastNoShootMsg=time;notify("⛔ Стрельба из машины отключена. Остановитесь и выйдите [E], чтобы стрелять.",RED);beep(180,.08,"square",.045,120)}p.cd=.2;return}
  if(p.cd>0||p.passenger)return;let i=p.gun,w=guns[i];if(p.reload>0)return;
  if(!mouse.aim){let targets=people.filter(e=>!e.dead&&!["patient","client"].includes(e.role)&&D(p,e)<520&&freeLine(p,e));targets.sort((a,b)=>D(p,a)*(["fighter","cop","swat","soldier"].includes(a.role)?.4:1)-D(p,b)*(["fighter","cop","swat","soldier"].includes(b.role)?.4:1));let t=contract?.target&&contract.target.hp!==undefined&&!contract.target.L?contract.target:(contract?.targets?.find(o=>!o.dead&&D(o,p)<520));if(t&&!t.dead&&D(t,p)<520)p.angle=ang(p,t);else if(targets[0])p.angle=ang(p,targets[0])}
  if(i===0){p.cd=.38;playShootSound(0,0);let e=nearest(people,p,x=>!x.dead&&D(x,p)<46);if(e){hitPed(e,27,p);crime(4)}pulse(p.x+Math.cos(p.angle)*17,p.y+Math.sin(p.angle)*17,"#e7e8d6",17);return}
@@ -411,7 +422,7 @@ function playerStep(dt){p.safe=Math.max(0,p.safe-dt);p.cd-=dt;baseWarnCd=Math.ma
  if(firing)playerShoot();
  if(inBase(p)){maxWanted("ПРОНИКНОВЕНИЕ НА ВОЕННУЮ БАЗУ! 6★");for(let e of people)if(e.role==="soldier")e.angered=true}
 }
-function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd||0)-dt);if(v.dead){v.dead=Math.max(.001,v.dead-dt);return}let old=pos(v.x,v.y);
+function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd||0)-dt);v.gunCd=Math.max(0,(v.gunCd||0)-dt);if(v.dead){v.dead=Math.max(.001,v.dead-dt);return}let old=pos(v.x,v.y);
  // SWAT parked deploying
  if(v.ai==="swatPark"){v.s=mix(v.s,0,dt*5);v.vx=v.vy=0;v.deployT-=dt;let troops=people.filter(e=>e.role==="swat"&&e.fromVan===v.id&&!e.dead);if(v.deployT<=0||D(v,p)>620||(troops.length===0&&v.deployT<10)){v.ai="law";v.deployed=false;v.deployCd=16;v.timer=0}return}
  if((v===p.car&&!p.passenger)||!v.ai){let driver=v===p.car&&!p.passenger,a=driver?axis():pos(0,0),gas=-a.y,brake=driver&&keys.has("Space"),oldSpeed=Math.abs(v.s),maxV=v.max+(v.tune||0)*28;
@@ -419,12 +430,14 @@ function drive(v,dt){v.cd=Math.max(0,v.cd-dt);v.deployCd=Math.max(0,(v.deployCd|
    let co=Math.cos(v.a),si=Math.sin(v.a),f=v.vx*co+v.vy*si,l=-v.vx*si+v.vy*co;f+=gas*(v.type==="tank"?330:maxV*1.65)*dt;f*=Math.exp(-dt*(brake?5:Math.abs(gas)<.06?1.5:.3));f=cl(f,-maxV*.43,maxV);l*=Math.exp(-dt*(brake?1.4:8));if(brake)l+=a.x*oldSpeed*dt*.55;v.vx=f*co-l*si;v.vy=f*si+l*co;v.s=f;
    let hit=move(v,v.vx*dt,v.vy*dt,v.r);if(hit){if(oldSpeed>85&&!v.cd){hitCar(v,oldSpeed*(v.type==="tank"?.02:.09));v.cd=.6;particle(v.x+co*v.r,v.y+si*v.r,GOLD,6,80,.3,3);noiseHit(.08,.08,400,"lowpass")}v.vx*=.3;v.vy*=.3;v.s*=.3}
    if(brake&&oldSpeed>80&&sim%4===0)skids.push({x:old.x,y:old.y,a:v.a,t:15});
+   if(v.type==="tank")v.gunAng+=cl(diff(p.angle,v.gunAng),-4*dt,4*dt);
  }else{
    let law=v.ai==="law",escort=v.ai==="escort";v.timer-=dt;
    if(law||escort){if(law&&!wanted()){driveTraffic(v);return}if(v.timer<=0){if(D(v,p)<300&&freeLine(v,p)&&!isWater((v.x+p.x)/2,(v.y+p.y)/2))v.route=[pos(p.x,p.y)];else setRoute(v,p);v.timer=.9;v.arrived=false}
      // === СПЕЦНАЗ: фургон высаживает бойцов ===
-     if(v.type==="swat"&&law&&!v.deployed&&v.deployCd<=0&&D(v,p)<235&&wanted()>=4){v.deployed=true;v.ai="swatPark";v.deployT=18;let n=wanted()>=6?4:3;for(let i=0;i<n;i++){let e=ped(v.x+Math.cos(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),v.y+Math.sin(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),"swat");e.fromVan=v.id;e.angered=true}showAlert("🚨 СПЕЦНАЗ ВЫСАДИЛСЯ ИЗ ФУРГОНА!",RED);notify("🚨 SWAT: бойцы спецназа вышли из фургона и ведут огонь пешком (из машин никто не стреляет).",RED);tone(720,.12,"square",.06);tone(960,.12,"square",.06,0,null,.13);return}
+     if(v.type==="swat"&&law&&!v.deployed&&v.deployCd<=0&&D(v,p)<235&&wanted()>=4){v.deployed=true;v.ai="swatPark";v.deployT=18;let n=wanted()>=6?4:3;for(let i=0;i<n;i++){let e=ped(v.x+Math.cos(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),v.y+Math.sin(v.a+Math.PI/2)*(i%2?26:-26)+rand(-10,10),"swat");e.fromVan=v.id;e.angered=true}showAlert("🚨 СПЕЦНАЗ ВЫСАДИЛСЯ ИЗ ФУРГОНА!",RED);notify("🚨 SWAT: бойцы спецназа вышли из фургона и ведут огонь пешком (из обычных машин стрелять нельзя — только пушка танка).",RED);tone(720,.12,"square",.06);tone(960,.12,"square",.06,0,null,.13);return}
      if(v.type==="police"&&law&&!v.deployed&&v.deployCd<=0&&D(v,p)<150&&!p.car){v.deployed=true;v.deployCd=22;let e=ped(v.x+24,v.y+20,"cop");e.fromVan=v.id}
+     if(v.type==="tank"&&law&&wanted()>=6){v.gunAng+=cl(diff(ang(v,p),v.gunAng),-2.6*dt,2.6*dt);if(v.gunCd<=0&&D(v,p)<800&&Math.abs(diff(ang(v,p),v.gunAng))<.4&&freeLine(v,p)){let lead=cl(D(v,p)/560,0,1)*.85,tx=p.x+(p.car?p.car.vx:0)*lead+rand(-42,42),ty=p.y+(p.car?p.car.vy:0)*lead+rand(-42,42);fireCannon(v,tx,ty,false)}}
    }
    if(v.ai==="traffic"&&(!v.route.length||v.arrived))setRoute(v,streetPoint(v,600,2400));
    while(v.route.length&&D(v,v.route[0])<16)v.route.shift();if(!v.route.length)v.arrived=true;
@@ -482,7 +495,7 @@ function pedStep(e,dt){if(e.dead){e.dead=Math.max(.001,e.dead-dt);return}e.cd-=d
  if(target&&Math.abs(speed)>1){let a=ang(e,target);if(!enemy)e.a=a;let h=move(e,Math.cos(a)*dt*speed,Math.sin(a)*dt*speed,8);e.walk+=dt*Math.abs(speed)*.085;if(h&&sim%30===e.id%30)walkGoal(e)}
 }
 function impactShot(b,target=null){let{wi,x,y,owner,damage}=b;if(wi===5){burst(x,y,128,damage,owner);return}if(wi===7){zones.push({x,y,t:5,owner});ignite(x,y,62);pulse(x,y,"#ffb46d",60);return}if(wi===4)ignite(x,y,15);
- const hit=(o,dm)=>{if(o===p)damagePlayer(dm);else if(o.L)hitCar(o,dm,owner);else hitPed(o,dm,owner,wi===4)};
+ const hit=(o,dm)=>{if(o===p)damagePlayer(dm);else if(o.L)hitCar(o,dm,owner,null,"shot");else hitPed(o,dm,owner,wi===4)};
  if(target){hit(target,damage);if(wi===6){let n=0;for(let t of[...people,...vehicles])if(canShotHit(owner,t)&&t!==target&&D(t,target)<105&&++n<=3)hit(t,damage*.48)}}
  particle(x,y,guns[wi].color,wi===4?2:3,38,.22,wi===4?6:3);
 }
@@ -579,7 +592,7 @@ function lawStep(dt){let l=wanted(),see=false,closest=1e9,arrest=false;
    if(cops.length<l*2+1){let q=streetPoint(p,420,780,true);ped(q.x,q.y,"cop")}
    let cars=vehicles.filter(v=>v.ai==="law"&&v.type==="police"&&!v.dead);
    if(cars.length<Math.min(4,1+Math.floor(l/2))){let q=streetPoint(p,480,850);car("police",q.x,q.y,0,"law")}
-   if(l===6&&!vehicles.some(v=>v.ai==="law"&&v.type==="tank"&&!v.dead)){let q=streetPoint(p,650,1000);car("tank",q.x,q.y,0,"law");showAlert("⚠ ВОЕННЫЕ: ТАНК НА ПЕРЕХВАТ (таранит, не стреляет из машины)",RED)}
+   if(l===6&&!vehicles.some(v=>v.ai==="law"&&v.type==="tank"&&!v.dead)){let q=streetPoint(p,650,1000);car("tank",q.x,q.y,0,"law");showAlert("⚠ ВОЕННЫЕ: ТАНК НА ПЕРЕХВАТ — СТРЕЛЯЕТ ПУШКОЙ! Держитесь за укрытиями",RED)}
  }
  // === 4★+: СПЕЦНАЗ НА ФУРГОНАХ ===
  if(l>=4&&swatTimer<=0){swatTimer=6;let desired=l>=5?2:1,cur=vehicles.filter(v=>v.type==="swat"&&!v.dead&&(v.ai==="law"||v.ai==="swatPark"));
@@ -611,7 +624,7 @@ function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;alertT-=dt;
  vehicles=vehicles.filter(v=>!v.remove&&(!v.dead||v.dead>.002));people=people.filter(e=>!e.gone&&(!e.dead||e.dead>.002)&&!(e.retreat&&D(p,e)>750));
  if(sim%240===0){if(people.filter(e=>e.role==="civil"&&!e.dead).length<60){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}if(vehicles.filter(v=>v.ai==="traffic").length<30){let s=streetPoint(p,700,3500);car(pick(trafficTypes),s.x,s.y,0,"traffic")}spawnGangPatrols()}
  if(sim%1800===0){for(let h of clinics)if(D(p,h)>420)restockClinic(h);if(D(p,base)>680)restockBase()}
- cam.x=mix(cam.x,p.x+(p.car?p.car.vx*.2:Math.cos(p.angle)*14),Math.min(1,dt*6));cam.y=mix(cam.y,p.y+(p.car?p.car.vy*.2:Math.sin(p.angle)*14),Math.min(1,dt*6));shake=Math.max(0,shake-22*dt);flash=Math.max(0,flash-dt);
+ cam.x=mix(cam.x,p.x+(p.car?p.car.vx*.2:Math.cos(p.angle)*14),Math.min(1,dt*6));cam.y=mix(cam.y,p.y+(p.car?p.car.vy*.2:Math.sin(p.angle)*14),Math.min(1,dt*6));
  stepSoundtrack();stepSiren(dt);
 }
 
@@ -619,7 +632,9 @@ function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;alertT-=dt;
 function visible(x,y,r=60){return Math.abs(x-cam.x)<W/(2*zoom)+r&&Math.abs(y-cam.y)<H/(2*zoom)+r}
 function darkness(){let h=clockMin/60;if(h>=7&&h<18)return .06;if(h>=18&&h<20)return mix(.15,.62,(h-18)/2);if(h>=20||h<5)return .66;return mix(.62,.06,(h-5)/2)}
 function drawCar(v){let{x,y,a,L,B,type,dead}=v;if(!visible(x,y,110))return;c.save();c.translate(x,y);c.rotate(a);rect(c,-L/2+1,-B/2+5,L+4,B+2,"#14222b61");for(let i of[-.34,.27])for(let side of[-1,1])rect(c,i*L-3,side*B/2-2,10,5,"#15232b");rect(c,-L/2,-B/2,L,B,dead?"#505958":v.color);rect(c,-L/2+2,-B/2+2,L-4,1,"#ffffff55");rect(c,-L*.18,-B/2+3,L*.5,B-6,"#304959");
- if(type==="tank"){for(let side of[-1,1]){rect(c,-L/2,side*(B/2-2)-4,L,8,"#435448");for(let k=-L/2+3;k<L/2;k+=6)rect(c,k,side*(B/2-2)-4,2,8,"#78816d")}rect(c,-16,-13,32,26,dead?"#5a6051":"#a5b282");rect(c,8,-4,36,8,"#788965");txt(c,"NO FIRE",0,3,7,"#2e3b2c")}
+ if(type==="tank"){for(let side of[-1,1]){rect(c,-L/2,side*(B/2-2)-4,L,8,"#435448");for(let k=-L/2+3;k<L/2;k+=6)rect(c,k,side*(B/2-2)-4,2,8,"#78816d")}rect(c,-16,-13,32,26,dead?"#5a6051":"#a5b282");
+  c.save();c.rotate((v.gunAng??v.a)-v.a);rect(c,-6,-4,42,8,dead?"#5a6051":"#5f6e4d");rect(c,32,-5,11,10,dead?"#4c5442":"#39442f");c.restore();
+  rect(c,-13,-11,26,22,dead?"#646a55":"#98a67c");rect(c,-4,-3,10,7,dead?"#565c48":"#7d8b64");txt(c,"БАСТИОН",0,17,6,"#2e3b2c")}
  else if(type==="swat"){rect(c,-L/2+2,-B/2+2,L*.68,B-4,dead?"#444":"#31465e");rect(c,-L/2+3,-3,L*.6,6,"#e8eef2");txt(c,"SWAT · СПЕЦНАЗ",-8,3,9,"#162433");for(let i=0;i<4;i++)rect(c,-L/2+6+i*11,-B/2+3,7,4,"#0f1b28"),rect(c,-L/2+6+i*11,B/2-7,7,4,"#0f1b28");rect(c,L*.28,-B/2+3,8,B-6,"#1b2b3c")}
  else if(["ambulance","truck","van","bus"].includes(type)){rect(c,-L/2+2,-B/2+2,L*.62,B-4,dead?"#646560":v.color);if(type==="ambulance"){rect(c,-16,-3,17,6,"#cc5f6d");rect(c,-10,-9,6,18,"#cc5f6d");rect(c,6,-9,5,18,sim%26<13?"#b2ebff":"#659bd1")}if(type==="bus")for(let i=0;i<6;i++){rect(c,-L/2+4+i*9,-B/2+2,6,4,"#354c57");rect(c,-L/2+4+i*9,B/2-6,6,4,"#354c57")}}
  else if(type==="pickup"){rect(c,-L/2+3,-B/2+3,L*.42,B-6,"#415557")}
@@ -666,7 +681,7 @@ function drawWorld(){c.setTransform(dpr,0,0,dpr,0,0);rect(c,0,0,W,H,"#293d45");i
  for(let b of shots)if(visible(b.x,b.y))line(c,b.x,b.y,b.x-b.vx*.017,b.y-b.vy*.017,guns[b.wi].color,b.wi===4?7:b.wi===6?3:2);
  for(let f of fx)if(visible(f.x,f.y,100)){let k=cl(f.t/f.max,0,1);c.globalAlpha=k;if(f.kind===2)ring(c,f.x,f.y,Math.max(1,f.size*(1-k)),f.col,Math.max(.4,3*k));else if(f.kind===1)circ(c,f.x,f.y,f.size*(1.8-k),f.col);else rect(c,f.x,f.y,f.size,f.size,f.col)}c.globalAlpha=1;c.restore();
  if(ng&&state==="play"){let x=(ng.x-cam.x)*zoom+W/2,y=(ng.y-cam.y)*zoom+H/2;if(x<22||y<22||x>W-22||y>H-22){let dx=x-W/2,dy=y-H/2,t=Math.min((W/2-26)/Math.max(1,Math.abs(dx)),(H/2-28)/Math.max(1,Math.abs(dy)));c.save();c.translate(W/2+dx*t,H/2+dy*t);c.rotate(Math.atan2(dy,dx));c.fillStyle=goalCol();c.beginPath();c.moveTo(11,0);c.lineTo(-6,-6);c.lineTo(-3,0);c.lineTo(-6,6);c.fill();c.restore();txt(c,meters(D(p,ng)),W/2+dx*t,H/2+dy*t+18,10,goalCol())}}
- if(flash>0)rect(c,0,0,W,H,`rgba(253,78,94,${flash*.5})`);
+ if(flash>0&&state==="play")rect(c,0,0,W,H,`rgba(253,78,94,${flash*.4})`);
  if(p?.bust>0){rect(c,W/2-90,64,180,8,"#0008");rect(c,W/2-90,64,180*cl(p.bust/2.3,0,1),8,RED);txt(c,"ЗАДЕРЖАНИЕ! БЕГИТЕ!",W/2,58,13,RED)}
 }
 function mapDraw(q,w,h,full){q.save();rect(q,0,0,w,h,"#142733");let sc=full?Math.min((w-16)/S,(h-16)/S):w/1080,cxp=full?S/2:p.x,cyp=full?S/2:p.y,ox=w/2-cxp*sc,oy=h/2-cyp*sc;if(full)mapProj={sc,ox,oy};const mp=a=>pos(ox+a.x*sc,oy+a.y*sc);q.drawImage(mapImg,ox,oy,S*sc,S*sc);
@@ -684,7 +699,7 @@ function volumeBoxHTML(){return `<div class="volBox"><b>🔊 ГРОМКОСТЬ 
  <label><span>💥 Выстрелы, взрывы, сирены/мигалки</span><b class="sfxVolValTxt">${Math.round(sfxVol*100)}%</b></label><input class="sfxVolInput" type="range" min="0" max="100" value="${Math.round(sfxVol*100)}">
  <div class="actions">${btn("track","↻ СЛЕД. ТРЕК [C]")}${btn("sirenToggle",sirenOn?"🚨 МИГАЛКИ: ВКЛ":"🚨 МИГАЛКИ: ВЫКЛ")}${btn("sound",soundOn?"♫ ЗВУК: ВКЛ [M]":"✕ ЗВУК: ВЫКЛ [M]")}<span style="color:var(--mint);font-size:10px">${radio>=TRACKS.length?"Радио выкл":TRACKS[radio].name}</span></div>
  <p style="font-size:10px">Выстрелы звучат по-разному у пистолета, SMG, дробовика, огнемёта, ракетомёта и электропушки. Сирены полиции/SWAT громче при приближении; на скорой во время смены сирена тоже работает.</p></div>`}
-function modal(name,kicker,title,body,cls=""){state=name;muteSiren();clearKeys();$("hud").hidden=state==="intro"?true:false;if(name==="intro")$("hud").hidden=true;document.body.classList.remove("play");let sc=$("screen");sc.hidden=false;sc.className=name==="intro"?"intro":"";sc.id="screen";let m=$("modal");m.className="modal "+cls;m.innerHTML=`<div class="kicker"><span class="led"></span>${kicker}</div>${name==="intro"?`<h1>NEON <i>CITY</i><small>НОЧНАЯ СМЕНА</small></h1>`:`<h2>${title}</h2>`}${body}`;applyVolumes();if(name==="map")setTimeout(drawAtlas,30)}
+function modal(name,kicker,title,body,cls=""){state=name;muteSiren();flash=0;shake=0;clearKeys();$("hud").hidden=state==="intro"?true:false;if(name==="intro")$("hud").hidden=true;document.body.classList.remove("play");let sc=$("screen");sc.hidden=false;sc.className=name==="intro"?"intro":"";sc.id="screen";let m=$("modal");m.className="modal "+cls;m.innerHTML=`<div class="kicker"><span class="led"></span>${kicker}</div>${name==="intro"?`<h1>NEON <i>CITY</i><small>НОЧНАЯ СМЕНА</small></h1>`:`<h2>${title}</h2>`}${body}`;applyVolumes();if(name==="map")setTimeout(drawAtlas,30)}
 function resume(){state="play";$("screen").hidden=true;$("hud").hidden=false;document.body.classList.add("play");clearKeys();wake();applyVolumes()}
 /* ===== VK ADS (ADVERTISING ONLY, NO IAP SERVER) =====
    Подключено только рекламная монетизация VK Bridge:
@@ -810,7 +825,7 @@ function showIntro(){let sv=readSave();modal("intro","NEON CITY · НОЧНАЯ 
  <div class="actions">${btn("new","▶ НОВАЯ ИГРА","main")}${sv?btn("recoverLoad","⟲ ЗАГРУЗИТЬ / СБРОС К СОХРАНЕНИЮ","yellow"):""}${btn("continueSave",sv?"ПРОДОЛЖИТЬ":"ИГРАТЬ")}${btn("audio","♫ ГРОМКОСТЬ")}${btn("recovery","⟲ ВОССТАНОВЛЕНИЕ")}${btn("help","? ПОМОЩЬ")}</div>
  <div class="volBox"><b>📺 БОНУСЫ ЗА РЕКЛАМУ VK</b><p style="font-size:11px">Реклама показывается только по вашему нажатию через VK Bridge (<b>VKWebAppShowNativeAds</b>, формат <b>reward</b>). Награда выдаётся строго после подтверждённого показа <b>result:true</b>.</p><div class="actions">${vkAdButtonHTML("cash","yellow")}${vkAdButtonHTML("life")}</div><p data-vk-ad-note style="font-size:10px"></p></div>
  <p style="font-size:11px">${saveInfo()}</p>${volumeBoxHTML()}
- <div class="stamp"><span>СТРЕЛЬБА <b>ТОЛЬКО ПЕШКОМ</b></span><span>4★ <b>SWAT-ФУРГОНЫ</b></span><span>75+ REP <b>БАНДА ПОМОГАЕТ</b></span><span>F5/F9/F8 <b>SAVE/LOAD/RESET</b></span></div>`)}
+ <div class="stamp"><span>СТРЕЛЬБА <b>ТОЛЬКО ПЕШКОМ</b> (кроме пушки танка)</span><span>4★ <b>SWAT-ФУРГОНЫ</b></span><span>75+ REP <b>БАНДА ПОМОГАЕТ</b></span><span>F5/F9/F8 <b>SAVE/LOAD/RESET</b></span></div>`)}
 function showPause(){vkMaybeInterstitial("pause");modal("pause","ПАУЗА / МЕНЮ · СБРОС И ЗВУК","МЕНЮ СМЕНЫ",`
  <p>${saveInfo()}<br>Если игра зависла, персонаж застрял или что-то сломалось — используйте сброс к последней точке сохранения. Автосохранение делается после контрактов, рейсов и выписки.</p>${summary()}${volumeBoxHTML()}
  <div class="volBox"><b>📺 БОНУСЫ ЗА РЕКЛАМУ VK</b><p style="font-size:11px">Rewarded-реклама показывается только по нажатию и только внутри VK. Награда — после <b>result:true</b>.</p><div class="actions">${vkAdButtonHTML("cash","yellow")}${vkAdButtonHTML("life")}</div><p data-vk-ad-note style="font-size:10px"></p></div>
@@ -899,7 +914,7 @@ function doContext(){wake();if(doLoading(true))return;let pl=nearest(places,p,s=
  else if(pl.kind==="phone"||pl.kind==="frenzy")startContract(pl);
  else if(pl.kind==="taxi"){showMap();notify("Выберите destination справа или метку на карте, затем «Такси к метке».",GOLD)}
  else notify(pl.name)}
-function doT(){if(p.car&&(p.car.type==="taxi"||p.car.type==="ambulance")&&!p.passenger){if(shift){modal("shift","РАЦИЯ","СМЕНА АКТИВНА",`<p>${jobs?"Сейчас есть активный вызов. Завершение смены отменит его.":"Вызовов пока нет."}</p><div class="actions">${btn("resume","ПРОДОЛЖИТЬ СМЕНУ","main")}${btn("endShift","ЗАВЕРШИТЬ СМЕНУ","red")}</div>`)}else{modal("shift","РАЦИЯ / ДИСПЕТЧЕР",p.car.type==="ambulance"?"СМЕНА ФЕЛЬДШЕРА 03":"СМЕНА ТАКСИСТА",`<p>${p.car.type==="ambulance"?"Забирайте пациентов (F в метке) и везите в поликлинику. Сирена 🚨 звучит при движении на смене.":"Забирайте клиентов и везите по адресам. Аккуратная езда = чаевые."}<br>Стрельба из машины отключена у всех.</p><div class="actions">${btn("startShift","▶ НАЧАТЬ СМЕНУ","main")}${btn("resume","ОТМЕНА")}</div><div id="modalNote"></div>`)}}
+function doT(){if(p.car&&(p.car.type==="taxi"||p.car.type==="ambulance")&&!p.passenger){if(shift){modal("shift","РАЦИЯ","СМЕНА АКТИВНА",`<p>${jobs?"Сейчас есть активный вызов. Завершение смены отменит его.":"Вызовов пока нет."}</p><div class="actions">${btn("resume","ПРОДОЛЖИТЬ СМЕНУ","main")}${btn("endShift","ЗАВЕРШИТЬ СМЕНУ","red")}</div>`)}else{modal("shift","РАЦИЯ / ДИСПЕТЧЕР",p.car.type==="ambulance"?"СМЕНА ФЕЛЬДШЕРА 03":"СМЕНА ТАКСИСТА",`<p>${p.car.type==="ambulance"?"Забирайте пациентов (F в метке) и везите в поликлинику. Сирена 🚨 звучит при движении на смене.":"Забирайте клиентов и везите по адресам. Аккуратная езда = чаевые."}<br>Стрельба из обычных машин отключена — только пушка танка.</p><div class="actions">${btn("startShift","▶ НАЧАТЬ СМЕНУ","main")}${btn("resume","ОТМЕНА")}</div><div id="modalNote"></div>`)}}
  else if(!p.car){showMap();notify("Заказ такси: поставьте метку кликом/выбором места и нажмите «Такси к метке».",GOLD)}else notify("Рация работает в такси и скорой. Пешком T заказывает такси через карту.")}
 function unstuck(){clearKeys();if(taxi)cancelTaxi(true);if(contract)endContract(false,"Задание сброшено (выбраться к дому).");if(shift)stopShift();if(p.car){let v=p.car;leaveCar(true);v.x=home.x+80;v.y=home.y;v.s=v.vx=v.vy=0}p.x=home.x;p.y=home.y+5;p.safe=5;cam=pos(p.x,p.y);nav=[];way=null;resume();notify("🏠 Вы выбрались к дому. Прогресс сохранён в памяти — нажмите F5, чтобы записать точку.",GOLD);showAlert("🏠 ТЕЛЕПОРТ К ДОМУ",GOLD)}
 
@@ -980,6 +995,7 @@ setInterval(()=>{if(document.visibilityState==="visible"&&performance.now()-last
 let lastTs=0,uiT=0,miniT=0;
 function frame(ts){lastFrameTime=performance.now();rafId=requestAnimationFrame(frame);let dt=Math.min(.033,lastTs?(ts-lastTs)/1000:.016);lastTs=ts;
  try{
+  flash=Math.max(0,flash-dt);shake=Math.max(0,shake-22*dt);
   if(state==="play")dynamics(dt);else if(state==="intro"&&p){time+=dt;cam.x=mix(cam.x,home.x+Math.sin(time*.07)*260,.01);cam.y=mix(cam.y,home.y+Math.cos(time*.05)*180,.01);stepSoundtrack()}
   drawWorld();
   if(state==="play"){uiT-=dt;miniT-=dt;if(uiT<=0){uiT=.12;updateHUD()}if(miniT<=0){miniT=.18;drawMini()}}
