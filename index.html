@@ -174,7 +174,7 @@ body.hud-no-equip #equip{display:none!important}
 <script>
 "use strict";
 const $=id=>document.getElementById(id), cv=$("world"), c=cv.getContext("2d",{alpha:false}), miniCtx=$("mini").getContext("2d");
-const S=4480,TAU=Math.PI*2,GRID=576,R=Array.from({length:8},(_,i)=>224+GRID*i),river=[2155,2325],bridges=[0,2,4,7],lane=28;
+const S=5632,TAU=Math.PI*2,GRID=576,R=Array.from({length:10},(_,i)=>224+GRID*i),river=[2155,2325],bridges=[0,2,4,7,9],lane=28;
 /* РАЗВОДНОЙ МОСТ (колонка DBI) — ночью разводится: полосы становятся водой, машины тонут */
 const DBI=4,DBX=R[4],riverMid=(river[0]+river[1])/2;let clockMin=1320;
 function bridgeOpen(){let hh=clockMin/60;return hh>=22||hh<6}
@@ -206,13 +206,13 @@ const paints=["#71b7bc","#ce748a","#91ab79","#8277b4","#e5bd61","#a6b8c9","#cf8f
 
 /* WORLD GEN */
 const nodes=[],roads=[],blocks=[],bushes=[],places=[],lots=[],parks=[],phones=[],clinics=[],fixedRects=[];
-for(let j=0;j<8;j++)for(let i=0;i<8;i++)nodes.push({x:R[i],y:R[j],i,j,id:j*8+i,links:[]});
+for(let j=0;j<10;j++)for(let i=0;i<10;i++)nodes.push({x:R[i],y:R[j],i,j,id:j*10+i,links:[]});
 const roadW=i=>i%3===1?152:128;
 function addRoad(a,b,w){roads.push({a,b,w,dx:(b.x-a.x)/GRID,dy:(b.y-a.y)/GRID});a.links.push(b);b.links.push(a)}
-for(let n of nodes){if(n.i<7)addRoad(n,nodes[n.id+1],roadW(n.j));if(n.j<7&&(n.j!==3||bridges.includes(n.i)))addRoad(n,nodes[n.id+8],roadW(n.i))}
+for(let n of nodes){if(n.i<9)addRoad(n,nodes[n.id+1],roadW(n.j));if(n.j<9&&(n.j!==3||bridges.includes(n.i)))addRoad(n,nodes[n.id+10],roadW(n.i))}
 function nearRoad(p){let best=null,m=1e18;for(let e of roads){let q=proj(p.x,p.y,e.a,e.b),v=(q.x-p.x)**2+(q.y-p.y)**2;if(v<m){m=v;best={...q,e}}}return best}
 function roadside(p,side=1,curb=false){let q=nearRoad(p),w=curb?q.e.w/2+12:lane;return pos(q.x-q.e.dy*w*side,q.y+q.e.dx*w*side)}
-function path(a,b,lanes=true){try{const s=nearRoad(a),e=nearRoad(b);if(!s||!e)return[pos(b.x,b.y)];let out;if(s.e===e.e)out=[s,e];else{const ds=Array(64).fill(Infinity),pr=Array(64).fill(-1),seen=Array(64).fill(false);for(let n of[s.e.a,s.e.b])ds[n.id]=D(n,s);for(let k=0;k<64;k++){let idx=-1,min=Infinity;for(let j=0;j<64;j++)if(!seen[j]&&ds[j]<min){idx=j;min=ds[j]}if(idx<0)break;seen[idx]=true;for(let t of nodes[idx].links)if(min+GRID<ds[t.id]){ds[t.id]=min+GRID;pr[t.id]=idx}}let last=ds[e.e.a.id]+D(e,e.e.a)<ds[e.e.b.id]+D(e,e.e.b)?e.e.a.id:e.e.b.id,arr=[];let guard=0;while(last>=0&&guard++<80){arr.unshift(nodes[last]);last=pr[last]}out=[s,...arr,e]}out=out.filter((p,i)=>!i||D(out[i-1],p)>1);if(out.length<2)return[pos(b.x,b.y)];if(!lanes)return out.map(p=>pos(p.x,p.y));let normals=[];for(let i=1;i<out.length;i++){let p=out[i-1],q=out[i],d=D(p,q)||1;normals.push(pos((p.y-q.y)/d,(q.x-p.x)/d))}return out.map((p,i)=>{let A=normals[i-1]||normals[0],B=normals[i]||A,den=1+A.x*B.x+A.y*B.y;return pos(p.x+(den>.2?(A.x+B.x)/den:B.x)*lane,p.y+(den>.2?(A.y+B.y)/den:B.y)*lane)})}catch(e){return[pos(b.x,b.y)]}}
+function path(a,b,lanes=true){try{const s=nearRoad(a),e=nearRoad(b);if(!s||!e)return[pos(b.x,b.y)];let out;if(s.e===e.e)out=[s,e];else{const ds=Array(100).fill(Infinity),pr=Array(100).fill(-1),seen=Array(100).fill(false);for(let n of[s.e.a,s.e.b])ds[n.id]=D(n,s);for(let k=0;k<100;k++){let idx=-1,min=Infinity;for(let j=0;j<100;j++)if(!seen[j]&&ds[j]<min){idx=j;min=ds[j]}if(idx<0)break;seen[idx]=true;for(let t of nodes[idx].links)if(min+GRID<ds[t.id]){ds[t.id]=min+GRID;pr[t.id]=idx}}let last=ds[e.e.a.id]+D(e,e.e.a)<ds[e.e.b.id]+D(e,e.e.b)?e.e.a.id:e.e.b.id,arr=[];let guard=0;while(last>=0&&guard++<120){arr.unshift(nodes[last]);last=pr[last]}out=[s,...arr,e]}out=out.filter((p,i)=>!i||D(out[i-1],p)>1);if(out.length<2)return[pos(b.x,b.y)];if(!lanes)return out.map(p=>pos(p.x,p.y));let normals=[];for(let i=1;i<out.length;i++){let p=out[i-1],q=out[i],d=D(p,q)||1;normals.push(pos((p.y-q.y)/d,(q.x-p.x)/d))}return out.map((p,i)=>{let A=normals[i-1]||normals[0],B=normals[i]||A,den=1+A.x*B.x+A.y*B.y;return pos(p.x+(den>.2?(A.x+B.x)/den:B.x)*lane,p.y+(den>.2?(A.y+B.y)/den:B.y)*lane)})}catch(e){return[pos(b.x,b.y)]}}
 const icon={home:"⌂",garage:"G",clinic:"+",shop:"W",phone:"☎",temple:"◇",taxi:"T",base:"★",secret:"△",voodoo:"V",park:"♧",frenzy:"!",estate:"$",market:"M"};
 const pcolors={home:MINT,garage:GOLD,clinic:"#8df2c8",shop:BLUE,phone:GOLD,temple:VIOLET,taxi:GOLD,base:"#cbd99e",secret:"#90baff",voodoo:"#cb9eff",park:MINT,frenzy:VIOLET,estate:GOLD,market:"#ffb46d"};
 function overlap(a,b,pad=0){return a.x<b.x+b.w+pad&&a.x+a.w>b.x-pad&&a.y<b.y+b.h+pad&&a.y+a.h>b.y-pad}
@@ -227,11 +227,18 @@ addPlace("estate","Лавка у разводного моста",2600,3,1,{esta
 addPlace("estate","Ломбард «Ротор» на рынке",2845,4,1,{estate:"pawn"});
 addPlace("estate","Мотель «Фараон»",3050,5,-1,{estate:"motel"});
 addPlace("market","Ночной рынок «Базар»",2660,4,1);
+addPlace("clinic","Юго-восточная поликлиника",2600,8,-1);
+addPlace("garage","Гараж «Бухта»",4300,8,1);
+addPlace("market","Южный базар",4450,7,1);
+addPlace("estate","Док на Южной верфи",4750,7,-1,{estate:"dock"});
+addPlace("estate","Лофт в новых кварталах",3000,8,1,{estate:"loft"});
 const ESTATES={
  flat:{name:"Квартира на Приморской",price:45000,rate:170,cap:8,perk:"sleep",desc:"Сейф-хаус в тихом квартале: сон до утра (+здоровье, розыск остывает, автосейв) и доход $170 за игровой час."},
  stall:{name:"Лавка у разводного моста",price:75000,rate:300,cap:7,perk:"shop",desc:"Торговая точка на переправе: доход $300 за игровой час и скидка 25% во всех оружейных города."},
  pawn:{name:"Ломбард «Ротор» на рынке",price:120000,rate:520,cap:6,perk:"bribe",desc:"Самый доходный актив: $520 за игровой час. Здесь же замяют дело: −1★ розыска за $9,000."},
- motel:{name:"Мотель «Фараон»",price:150000,rate:720,cap:6,perk:"rest",desc:"Флибустьерский мотель: $720 за игровой час. Раз в 4 минуты — бесплатная комната: +45 HP и +55 брони."}};
+ motel:{name:"Мотель «Фараон»",price:150000,rate:720,cap:6,perk:"rest",desc:"Флибустьерский мотель: $720 за игровой час. Раз в 4 минуты — бесплатная комната: +45 HP и +55 брони."},
+ dock:{name:"Док на Южной верфи",price:90000,rate:380,cap:8,perk:"sleep",desc:"Второй сейф-дом на юге города: сон до утра (+здоровье, розыск остывает, автосейв) и доход $380 за игровой час."},
+ loft:{name:"Лофт в новых кварталах",price:130000,rate:600,cap:6,perk:"rest",desc:"Лофт с комнатой отдыха: раз в 4 минуты +45 HP и +55 брони, плюс доход $600 за игровой час."}};
 let estates={};
 function estDefaults(){estates={};for(let k in ESTATES)estates[k]={own:false,bank:0,motelCd:0}}
 function shopPrice(n){return Math.round(n*(estates.stall&&estates.stall.own?.75:1))}
@@ -242,13 +249,13 @@ for(const r of[{x:3790,y:3790,w:110,h:6},{x:4040,y:3790,w:107,h:6},{x:3790,y:379
 function inBase(o){return o.x>baseLot.x&&o.x<baseLot.x+baseLot.w&&o.y>baseLot.y&&o.y<baseLot.y+baseLot.h}
 function isWater(x,y,r=0){if(y<=river[0]-r||y>=river[1]+r)return false;if(bridgeOpen()&&Math.abs(x-DBX)<roadW(DBI)/2+8-r)return true;return !bridges.some(i=>Math.abs(x-R[i])<roadW(i)/2+8-r)}
 function bush(x,y,r){bushes.push({x,y,r,burn:0,ash:0,t:Math.random()*10})}
-for(let j=0;j<7;j++)for(let i=0;i<7;i++){let x=R[i]+103,y=R[j]+103,park=(i+3*j)%9===2,house=(i+j)%3!==0;if(park&&j!==3&&!(i===6&&j===6))parks.push({x,y,w:370,h:370});for(let k=0;k<4;k++){let bx=x+(k%2)*190+Math.random()*16,by=y+Math.floor(k/2)*187+Math.random()*14,w=(house?96:132)+Math.random()*28,h=(house?85:116)+Math.random()*24;const b={x:bx,y:by,w,h,house,roof:house?pick(["#9e7568","#7b9392","#9c896f","#718b99"]):pick(["#859594","#929895","#788991"])};if(lots.some(l=>overlap(l,b,15))||blocks.some(l=>overlap(l,b,10))||(by<river[1]+10&&by+h>river[0]-10))continue;if(!park)blocks.push(b);else for(let u=0;u<5;u++)bush(bx+Math.random()*w,by+Math.random()*h,10+Math.random()*9)}}
+for(let j=0;j<9;j++)for(let i=0;i<9;i++){let x=R[i]+103,y=R[j]+103,park=(i+3*j)%9===2,house=(i+j)%3!==0;if(park&&j!==3&&!(i===6&&j===6))parks.push({x,y,w:370,h:370});for(let k=0;k<4;k++){let bx=x+(k%2)*190+Math.random()*16,by=y+Math.floor(k/2)*187+Math.random()*14,w=(house?96:132)+Math.random()*28,h=(house?85:116)+Math.random()*24;const b={x:bx,y:by,w,h,house,roof:house?pick(["#9e7568","#7b9392","#9c896f","#718b99"]):pick(["#859594","#929895","#788991"])};if(lots.some(l=>overlap(l,b,15))||blocks.some(l=>overlap(l,b,10))||(by<river[1]+10&&by+h>river[0]-10))continue;if(!park)blocks.push(b);else for(let u=0;u<5;u++)bush(bx+Math.random()*w,by+Math.random()*h,10+Math.random()*9)}}
 for(const e of roads)for(let t=115;t<490;t+=110)for(let side of[-1,1]){let x=e.a.x+e.dx*t-e.dy*(e.w/2+26)*side,y=e.a.y+e.dy*t+e.dx*(e.w/2+26)*side;if(!isWater(x,y)&&!places.some(p=>D(p,{x,y})<110)&&!blocks.some(b=>overlap({x:x-12,y:y-12,w:24,h:24},b)))bush(x,y,8+Math.random()*6)}
 function solid(x,y){for(let b of blocks)if(x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h)return true;return false}
 function freeLine(a,b){let n=Math.ceil(D(a,b)/28);for(let i=1;i<n;i++)if(solid(mix(a.x,b.x,i/n),mix(a.y,b.y,i/n)))return false;return true}
 function move(o,dx,dy,r,aw=false){let ox=o.x,oy=o.y;o.x=cl(o.x+dx,r+5,S-r-5);o.y=cl(o.y+dy,r+5,S-r-5);let hit=false;if(isWater(o.x,o.y,r)){if(aw)hit=true;else{if(!isWater(ox,o.y,r))o.x=ox;else if(!isWater(o.x,oy,r))o.y=oy;else{o.x=ox;o.y=oy}hit=true}}for(let b of blocks){if(Math.abs(o.x-(b.x+b.w/2))>b.w/2+r+4||Math.abs(o.y-(b.y+b.h/2))>b.h/2+r+4)continue;let nx=cl(o.x,b.x,b.x+b.w),ny=cl(o.y,b.y,b.y+b.h),vx=o.x-nx,vy=o.y-ny,d=Math.hypot(vx,vy);if(d>=r)continue;hit=true;if(d>.001){o.x+=vx*(r-d)/d;o.y+=vy*(r-d)/d}else{let s=[o.x-b.x,b.x+b.w-o.x,o.y-b.y,b.y+b.h-o.y],v=Math.min(...s);if(v===s[0])o.x=b.x-r;else if(v===s[1])o.x=b.x+b.w+r;else if(v===s[2])o.y=b.y-r;else o.y=b.y+b.h+r}}return hit}
 function streetPoint(origin=null,min=260,max=1400,curb=false){let best=null;for(let t=0;t<150;t++){let e=pick(roads),k=rand(.18,.82),q=pos(mix(e.a.x,e.b.x,k),mix(e.a.y,e.b.y,k)),side=pick([-1,1]),off=curb?e.w/2+12:lane;q.x-=e.dy*off*side;q.y+=e.dx*off*side;if(isWater(q.x,q.y,12)||solid(q.x,q.y)||inBase(q))continue;best=q;if(!origin||(D(q,origin)>min&&D(q,origin)<max))return q}return best||pos(home.x,home.y)}
-const mapImg=document.createElement("canvas");mapImg.width=mapImg.height=896;{let q=mapImg.getContext("2d");q.scale(.2,.2);for(let i=0;i<3;i++)rect(q,i*S/3,0,S/3,S,["#2b4546","#463f4b","#3b4b40"][i]);rect(q,100,110,1140,560,"#3d5367");rect(q,3050,2490,1260,1020,"#534457");rect(q,0,river[0],S,170,"#245c77");for(let e of roads)line(q,e.a.x,e.a.y,e.b.x,e.b.y,"#667b84",e.w);for(let b of blocks)if(!b.fence)rect(q,b.x,b.y,b.w,b.h,b.special?"#a6b5ab":"#71827e");q.strokeStyle="#ff8599";q.lineWidth=16;q.strokeRect(baseLot.x,baseLot.y,baseLot.w,baseLot.h)}
+const mapImg=document.createElement("canvas");mapImg.width=mapImg.height=896;{let q=mapImg.getContext("2d");q.scale(896/S,896/S);for(let i=0;i<3;i++)rect(q,i*S/3,0,S/3,S,["#2b4546","#463f4b","#3b4b40"][i]);rect(q,100,110,1140,560,"#3d5367");rect(q,3050,2490,1260,1020,"#534457");rect(q,0,river[0],S,170,"#245c77");for(let e of roads)line(q,e.a.x,e.a.y,e.b.x,e.b.y,"#667b84",e.w);for(let b of blocks)if(!b.fence)rect(q,b.x,b.y,b.w,b.h,b.special?"#a6b5ab":"#71827e");q.strokeStyle="#ff8599";q.lineWidth=16;q.strokeRect(baseLot.x,baseLot.y,baseLot.w,baseLot.h)}
 
 /* ===== AUDIO: MUSIC VOLUME + SHOOTING + SIRENS ===== */
 let audio=null,noiseBuf=null,musicGain=null,sfxGain=null,sirenOsc=null,sirenGain=null;
@@ -346,14 +353,14 @@ function reset(d=null){
  if(!stats.gangRep)stats.gangRep={secret:0,voodoo:0};if(!stats.gangDone)stats.gangDone={secret:0,voodoo:0};round=1+Math.floor((stats.income||0)/1000000);
  p={x:home.x,y:home.y+4,id:++uid,angle:-Math.PI/2,hp:d?.hp??100,armor:d?.armor??50,inv:d?.inv??guns.map((w,i)=>i===0?[0,0]:i===1?[12,72]:null),gun:d?.gun??1,car:null,passenger:false,speed:0,reload:0,cd:0,safe:3,buffs:{damage:0,fast:0,cloak:0,god:0},walk:0,bust:0,color:"#e8e7d8",role:"player"};
  if(!p.inv[0])p.inv[0]=[0,0];if(!p.inv[p.gun])p.gun=p.inv[1]?1:0;cam=pos(p.x,p.y);
- for(let i=0;i<40;i++){let t=streetPoint();if(D(t,p)>220)car(pick(trafficTypes),t.x,t.y,0,"traffic")}
+ for(let i=0;i<56;i++){let t=streetPoint();if(D(t,p)>220)car(pick(trafficTypes),t.x,t.y,0,"traffic")}
  for(let i=0;i<8;i++){let t=streetPoint();if(D(t,p)>240){let v=moto(t.x,t.y,0,"traffic");if(Math.random()<.3){v.racer=true;v.max=525;v.rider.helm="#e05263"}}}
- for(let i=0;i<72;i++){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}
+ for(let i=0;i<96;i++){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}
  for(let h of clinics)for(let i=-1;i<=1;i++){let a=car("ambulance",h.x+i*72,h.y-12*h.side,h.side===1?0:Math.PI);a.fleet=h}
  restockBase();spawnGangPatrols();
  if(d?.stored&&cfg[d.stored.type]){let v=car(d.stored.type,home.x+76,home.y,0);v.hp=cl(d.stored.hp||v.maxHp,1,d.stored.maxHp||v.maxHp);v.maxHp=d.stored.maxHp||v.maxHp;v.color=d.stored.color||v.color;v.tune=d.stored.tune||0;v.armorUp=d.stored.armorUp||0;garageCar=v}else if(!d)car("sedan",home.x+76,home.y,0);
  car("taxi",home.x-92,home.y,Math.PI);
- for(let i=0;i<30;i++){let s=streetPoint(null,0,0,true);items.push({...s,type:pick(["hp","armor","bribe","ammo","damage","fast","god","cloak"]),wait:0})}
+ for(let i=0;i<40;i++){let s=streetPoint(null,0,0,true);items.push({...s,type:pick(["hp","armor","bribe","ammo","damage","fast","god","cloak"]),wait:0})}
  items.push({x:home.x-28,y:home.y-24,type:"ammo",wait:0});renderNotes();
 }
 function car(type,x,y,a=0,ai=null){let[name,L,B,max,maxHp,color]=cfg[type];let v={type,x,y,a,name,L,B,max,maxHp,color,hp:maxHp,ai,id:++uid,vx:0,vy:0,s:0,r:type==="tank"?26:Math.max(15,L*.35),dead:0,cd:0,gunCd:0,gunAng:a,route:[],timer:rand(0,.5),arrived:false,wait:0,goal:null,driver:!!ai,deployed:false,deployCd:0,deployT:0,tune:0,armorUp:0};vehicles.push(v);if(["sedan","hatch","coupe","pickup","van","suv"].includes(type))v.color=pick(paints);if(ai==="traffic"){let q=nearRoad(v);if(q){v.x=q.x;v.y=q.y}setRoute(v,streetPoint(v,500,2200))}if(ai==="law")setRoute(v,p||v);return v}
@@ -669,7 +676,7 @@ function dynamics(dt){time+=dt;sim++;clockMin=(clockMin+dt*1.4)%1440;
  for(let t of skids)t.t-=dt;skids=skids.filter(t=>t.t>0).slice(-220);
  let oldN=notes.length;for(let n of notes)n.t-=dt;notes=notes.filter(n=>n.t>0);if(oldN!==notes.length)renderNotes();
  vehicles=vehicles.filter(v=>!v.remove&&(!v.dead||v.dead>.002));people=people.filter(e=>!e.gone&&(!e.dead||e.dead>.002)&&!(e.retreat&&D(p,e)>750));
- if(sim%240===0){if(people.filter(e=>e.role==="civil"&&!e.dead).length<60){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}if(vehicles.filter(v=>v.ai==="traffic").length<30){let s=streetPoint(p,700,3500);if(Math.random()<.2){let v=moto(s.x,s.y,0,"traffic");if(Math.random()<.3){v.racer=true;v.max=525;v.rider.helm="#e05263"}}else car(pick(trafficTypes),s.x,s.y,0,"traffic")}spawnGangPatrols()}
+ if(sim%240===0){if(people.filter(e=>e.role==="civil"&&!e.dead).length<80){let s=streetPoint(null,0,0,true);ped(s.x,s.y)}if(vehicles.filter(v=>v.ai==="traffic").length<40){let s=streetPoint(p,700,3500);if(Math.random()<.2){let v=moto(s.x,s.y,0,"traffic");if(Math.random()<.3){v.racer=true;v.max=525;v.rider.helm="#e05263"}}else car(pick(trafficTypes),s.x,s.y,0,"traffic")}spawnGangPatrols()}
  if(sim%1800===0){for(let h of clinics)if(D(p,h)>420)restockClinic(h);if(D(p,base)>680)restockBase()}
  cam.x=mix(cam.x,p.x+(p.car?p.car.vx*.2:Math.cos(p.angle)*14),Math.min(1,dt*6));cam.y=mix(cam.y,p.y+(p.car?p.car.vy*.2:Math.sin(p.angle)*14),Math.min(1,dt*6));
  stepSoundtrack();stepSiren(dt);
